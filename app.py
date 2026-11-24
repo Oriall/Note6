@@ -173,6 +173,7 @@ CREATE TABLE IF NOT EXISTS "User" (
     full_name     TEXT,
     role          TEXT NOT NULL DEFAULT 'student',
     is_active     INTEGER NOT NULL DEFAULT 1,
+    approval_status TEXT NOT NULL DEFAULT 'approved',
     created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -266,6 +267,10 @@ def init_db():
     if "drive_file_id" not in cols:
         db.execute("ALTER TABLE ExamFile ADD COLUMN drive_file_id TEXT")
 
+    ucols = {r["name"] for r in db.execute('PRAGMA table_info("User")')}
+    if "approval_status" not in ucols:
+        db.execute('ALTER TABLE "User" ADD COLUMN approval_status TEXT NOT NULL DEFAULT \'approved\'')
+
     if not db.execute('SELECT 1 FROM "User" WHERE email = ?', (SEED_EMAIL,)).fetchone():
         db.execute(
             'INSERT INTO "User" (mssv, email, password_hash, full_name, role) VALUES (?,?,?,?,?)',
@@ -303,7 +308,7 @@ class User(UserMixin):
         self.email = row["email"]
         self.full_name = row["full_name"]
         self.role = row["role"]
-        self._active = bool(row["is_active"])
+        self._active = bool(row["is_active"]) and row["approval_status"] == "approved"
 
     @property
     def is_active(self):
@@ -392,7 +397,7 @@ def is_safe_next(target):
             and target.startswith("/") and not target.startswith("//"))
 
 
-IDENTIFIER_RE = re.compile(r"^(\d{8}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})$")
+IDENTIFIER_RE = re.compile(r"^(\d+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})$")
 
 
 # ----------------------------------------------------------------------------
@@ -419,7 +424,7 @@ def login():
         if not identifier or not password:
             error = "Vui lòng nhập đầy đủ MSSV/Email và mật khẩu."
         elif not IDENTIFIER_RE.match(identifier):
-            error = "MSSV (8 chữ số) hoặc Email Bách Khoa không đúng định dạng."
+            error = "MSSV (chỉ gồm chữ số) hoặc Email không đúng định dạng."
         else:
             row = get_db().execute(
                 'SELECT * FROM "User" WHERE mssv = ? OR email = ?', (identifier, identifier)
@@ -427,6 +432,10 @@ def login():
             ok = check_password_hash(row["password_hash"] if row else DUMMY_HASH, password)
             if not row or not ok:
                 error = "Sai MSSV/Email hoặc mật khẩu. Vui lòng thử lại."
+            elif row["approval_status"] == "pending":
+                error = "Tài khoản của bạn đang chờ Ban cán sự duyệt. Vui lòng quay lại sau."
+            elif row["approval_status"] == "rejected":
+                error = "Yêu cầu đăng ký của bạn đã bị từ chối. Liên hệ Ban cán sự lớp IT-E6."
             elif not row["is_active"]:
                 error = "Tài khoản đã bị khóa. Liên hệ Ban cán sự lớp IT-E6."
             else:
@@ -448,6 +457,76 @@ def logout():
     session.clear()
     flash("Bạn đã đăng xuất khỏi cổng IT-E6.", "info")
     return redirect(url_for("login"))
+
+
+REGISTER_MAX_PENDING = 200   # chặn spam đăng ký ồ ạt
+REGISTER_DEFAULT_DOMAIN = "sis.hust.edu.vn"
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if current_user.is_authenticated:
+        return redirect(url_for("dashboard"))
+
+    values = {"mssv": "", "full_name": "", "email": ""}
+    errors = {}
+    if request.method == "POST":
+        verify_csrf()
+        if request.form.get("website"):
+            abort(400)
+        db = get_db()
+
+        mssv = request.form.get("mssv", "").strip()
+        full_name = re.sub(r"\s+", " ", request.form.get("full_name", "")).strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm", "")
+        values = {"mssv": mssv, "full_name": full_name, "email": email}
+
+        if not re.fullmatch(r"\d{4,30}", mssv):
+            errors["mssv"] = "MSSV chỉ gồm chữ số (4–30 số)."
+        if not 2 <= len(full_name) <= 100:
+            errors["full_name"] = "Họ tên từ 2 đến 100 ký tự."
+        if not email and "mssv" not in errors:
+            email = f"{mssv}@{REGISTER_DEFAULT_DOMAIN}"
+        if "mssv" not in errors and (not EMAIL_RE.match(email) or len(email) > 120):
+            errors["email"] = "Email không đúng định dạng."
+        if not 8 <= len(password) <= 128:
+            errors["password"] = "Mật khẩu từ 8 đến 128 ký tự."
+        elif password != confirm:
+            errors["confirm"] = "Mật khẩu nhập lại không khớp."
+
+        if "mssv" not in errors and db.execute(
+                'SELECT 1 FROM "User" WHERE mssv = ?', (mssv,)).fetchone():
+            errors["mssv"] = "MSSV này đã có tài khoản (hoặc đang chờ duyệt)."
+        if "email" not in errors and "mssv" not in errors and db.execute(
+                'SELECT 1 FROM "User" WHERE email = ?', (email,)).fetchone():
+            errors["email"] = "Email này đã được dùng cho tài khoản khác."
+
+        if not errors:
+            pending = db.execute(
+                'SELECT COUNT(*) FROM "User" WHERE approval_status = \'pending\'').fetchone()[0]
+            if pending >= REGISTER_MAX_PENDING:
+                flash("Hệ thống đang có quá nhiều yêu cầu chờ duyệt. Vui lòng thử lại sau.", "error")
+            else:
+                try:
+                    db.execute(
+                        'INSERT INTO "User" (mssv, email, password_hash, full_name, role, '
+                        "is_active, approval_status, created_at) VALUES (?,?,?,?,?,?,?,?)",
+                        (mssv, email, generate_password_hash(password), full_name,
+                         "student", 1, "pending", now_vn()))
+                    db.commit()
+                except sqlite3.IntegrityError:
+                    db.rollback()
+                    errors["mssv"] = "MSSV hoặc email đã tồn tại."
+                else:
+                    flash("Đã gửi đăng ký! Tài khoản sẽ dùng được sau khi Ban cán sự duyệt.", "info")
+                    return redirect(url_for("login"))
+
+        if errors:
+            flash("Vui lòng kiểm tra lại các trường được đánh dấu.", "error")
+
+    return render_template("register.html", values=values, errors=errors)
 
 
 # ----------------------------------------------------------------------------
@@ -1002,7 +1081,7 @@ def like_pat(q):
 def admin():
     db = get_db()
     tab = request.args.get("tab", "users")
-    if tab not in ("users", "exams"):
+    if tab not in ("users", "pending", "exams"):
         tab = "users"
     q = re.sub(r"\s+", " ", request.args.get("q", "")).strip()[:100]
     role = request.args.get("role", "")
@@ -1017,11 +1096,15 @@ def admin():
         return url_for("admin", **{k: v for k, v in d.items() if v not in (None, "")})
 
     where, args = [], []
-    if tab == "users":
+    if tab in ("users", "pending"):
         from_sql = 'FROM "User" u'
-        if role:
-            where.append("u.role = ?")
-            args.append(role)
+        if tab == "pending":
+            where.append("u.approval_status = 'pending'")
+        else:
+            where.append("u.approval_status != 'pending'")
+            if role:
+                where.append("u.role = ?")
+                args.append(role)
         if q:
             where.append("(u.email LIKE ? ESCAPE '\\' OR u.mssv LIKE ? ESCAPE '\\' "
                          "OR u.full_name LIKE ? ESCAPE '\\')")
@@ -1049,10 +1132,11 @@ def admin():
     page = min(max(to_int(request.args.get("page"), 1, 10 ** 6) or 1, 1), pages)
     offset = (page - 1) * ADMIN_PER_PAGE
 
-    if tab == "users":
+    if tab in ("users", "pending"):
+        order = "u.id ASC" if tab == "pending" else "u.id DESC"
         rows = db.execute(
             f"""SELECT u.*, (SELECT COUNT(*) FROM Exam x WHERE x.uploader_id = u.id) AS n_exams
-                {from_sql} WHERE {where_sql} ORDER BY u.id DESC LIMIT ? OFFSET ?""",
+                {from_sql} WHERE {where_sql} ORDER BY {order} LIMIT ? OFFSET ?""",
             args + [ADMIN_PER_PAGE, offset]).fetchall()
     else:
         rows = db.execute(
@@ -1064,9 +1148,10 @@ def admin():
                 {from_sql} WHERE {where_sql} ORDER BY e.id DESC LIMIT ? OFFSET ?""",
             args + [ADMIN_PER_PAGE, offset]).fetchall()
 
-    ustats = db.execute("""SELECT COUNT(*) AS total,
+    ustats = db.execute("""SELECT COALESCE(SUM(approval_status != 'pending'), 0) AS total,
                                   COALESCE(SUM(role = 'admin'), 0) AS admins,
-                                  COALESCE(SUM(is_active = 0), 0) AS locked
+                                  COALESCE(SUM(is_active = 0), 0) AS locked,
+                                  COALESCE(SUM(approval_status = 'pending'), 0) AS pending
                            FROM "User" """).fetchone()
     estats = db.execute("""SELECT COUNT(*) AS total, COALESCE(SUM(f.size_bytes), 0) AS size
                            FROM Exam e JOIN ExamFile f ON f.id = e.file_id""").fetchone()
@@ -1095,8 +1180,8 @@ def parse_user(data, db, user_id=None, creating=False):
     if not EMAIL_RE.match(email) or len(email) > 120:
         errors["email"] = "Email không đúng định dạng."
     mssv = str(data.get("mssv") or "").strip() or None
-    if mssv and not re.fullmatch(r"\d{8}", mssv):
-        errors["mssv"] = "MSSV gồm đúng 8 chữ số."
+    if mssv and not re.fullmatch(r"\d{1,30}", mssv):
+        errors["mssv"] = "MSSV chỉ gồm chữ số (tối đa 30 số)."
     full_name = re.sub(r"\s+", " ", str(data.get("full_name") or "")).strip()
     if len(full_name) > 100:
         errors["full_name"] = "Họ tên tối đa 100 ký tự."
@@ -1199,6 +1284,128 @@ def api_admin_user_delete(user_id):
     db.commit()
     flash(f"Đã xóa tài khoản {row['email']}.", "info")
     return jsonify({"ok": True})
+
+
+# ---- Duyet / tu choi dang ky -------------------------------------------------
+def set_approval(db, ids, action):
+    """approve: pending/rejected -> approved. reject: pending -> rejected. Tra ve so dong doi."""
+    ids = [i for i in ids if isinstance(i, int) and not isinstance(i, bool)][:500]
+    if not ids:
+        return 0
+    marks = ",".join("?" * len(ids))
+    if action == "approve":
+        cur = db.execute(
+            f"""UPDATE "User" SET approval_status = 'approved'
+                WHERE id IN ({marks}) AND approval_status IN ('pending', 'rejected')""", ids)
+    else:
+        cur = db.execute(
+            f"""UPDATE "User" SET approval_status = 'rejected'
+                WHERE id IN ({marks}) AND approval_status = 'pending'""", ids)
+    db.commit()
+    return cur.rowcount
+
+
+@app.route("/api/admin/users/<int:user_id>/approval", methods=["POST"])
+@admin_required
+def api_admin_user_approval(user_id):
+    verify_csrf()
+    db = get_db()
+    action = (request.get_json(silent=True) or {}).get("action")
+    if action not in ("approve", "reject"):
+        return jerr("Hành động không hợp lệ.", 400)
+    row = db.execute('SELECT email FROM "User" WHERE id = ?', (user_id,)).fetchone()
+    if not row:
+        return jerr("Không tìm thấy tài khoản.", 404)
+    if set_approval(db, [user_id], action) == 0:
+        return jerr("Tài khoản này đã được xử lý trước đó. Hãy tải lại trang.", 409)
+    flash(f"Đã {'duyệt' if action == 'approve' else 'từ chối'} tài khoản {row['email']}.", "info")
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/users/bulk-approval", methods=["POST"])
+@admin_required
+def api_admin_users_bulk_approval():
+    verify_csrf()
+    data = request.get_json(silent=True) or {}
+    action, ids = data.get("action"), data.get("ids")
+    if action not in ("approve", "reject") or not isinstance(ids, list) or not ids:
+        return jerr("Yêu cầu không hợp lệ.", 400)
+    if len(ids) > 500:
+        return jerr("Mỗi lần xử lý tối đa 500 tài khoản.", 413)
+    n = set_approval(get_db(), ids, action)
+    flash(f"Đã {'duyệt' if action == 'approve' else 'từ chối'} {n} tài khoản.", "info")
+    return jsonify({"ok": True, "changed": n})
+
+
+# ---- Nhap tai khoan hang loat tu file .txt ----------------------------------
+IMPORT_MAX_BYTES = 512 * 1024
+IMPORT_MAX_LINES = 500                      # moi lan nhap toi da 500 tai khoan (bam mat khau kha cham)
+IMPORT_MIN_PASSWORD = 8
+IMPORT_EMAIL_DOMAIN = "sis.hust.edu.vn"     # email tu sinh: <mssv>@sis.hust.edu.vn
+IMPORT_LINE_RE = re.compile(r"^(\d{1,30})[\s,;:|]+(.+)$")
+
+
+def decode_text_upload(raw):
+    """Notepad co the luu UTF-8, UTF-8 BOM, UTF-16 hoac ANSI."""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
+@app.route("/api/admin/users/import", methods=["POST"])
+@admin_required
+def api_admin_users_import():
+    verify_csrf()
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jerr("Chưa chọn tệp nào.", 400)
+    if not f.filename.lower().endswith(".txt"):
+        return jerr("Chỉ nhận tệp .txt (Notepad).", 415)
+    raw = f.read(IMPORT_MAX_BYTES + 1)
+    if len(raw) > IMPORT_MAX_BYTES:
+        return jerr("Tệp quá lớn (tối đa 512 KB).", 413)
+
+    lines = [(no, ln.strip()) for no, ln in enumerate(decode_text_upload(raw).splitlines(), 1)]
+    lines = [(no, ln) for no, ln in lines if ln and not ln.startswith("#")]
+    if not lines:
+        return jerr("Tệp rỗng hoặc không có dòng nào hợp lệ.", 400)
+    if len(lines) > IMPORT_MAX_LINES:
+        return jerr(f"Tệp có {len(lines)} dòng, mỗi lần chỉ nhập tối đa {IMPORT_MAX_LINES} tài khoản. "
+                    "Hãy chia nhỏ tệp.", 413)
+
+    db = get_db()
+    skipped, rows, seen = [], [], set()
+    for no, ln in lines:
+        m = IMPORT_LINE_RE.match(ln)
+        if not m:
+            skipped.append({"line": no, "mssv": "", "reason": "Sai định dạng (cần: MSSV rồi mật khẩu)."})
+            continue
+        mssv, pw = m.group(1), m.group(2).strip()
+        email = f"{mssv}@{IMPORT_EMAIL_DOMAIN}"
+        if not IMPORT_MIN_PASSWORD <= len(pw) <= 128:
+            skipped.append({"line": no, "mssv": mssv,
+                            "reason": f"Mật khẩu phải từ {IMPORT_MIN_PASSWORD} đến 128 ký tự."})
+        elif mssv in seen:
+            skipped.append({"line": no, "mssv": mssv, "reason": "MSSV bị lặp trong tệp."})
+        elif db.execute('SELECT 1 FROM "User" WHERE mssv = ? OR email = ?', (mssv, email)).fetchone():
+            skipped.append({"line": no, "mssv": mssv, "reason": "Tài khoản đã tồn tại."})
+        else:
+            seen.add(mssv)
+            rows.append((mssv, email, generate_password_hash(pw), "student", 1, now_vn()))
+
+    try:
+        db.executemany(
+            'INSERT INTO "User" (mssv, email, password_hash, role, is_active, created_at) '
+            "VALUES (?,?,?,?,?,?)", rows)
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return jerr("Có MSSV hoặc email bị trùng khi lưu. Chưa tạo tài khoản nào, hãy thử lại.", 409)
+
+    return jsonify({"ok": True, "created": len(rows), "skipped": skipped}), 201
 
 
 # ---- De thi -----------------------------------------------------------------

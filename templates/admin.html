@@ -8,6 +8,9 @@
 
 {% block actions %}
   {% if tab == 'users' %}
+  <button class="btn-soft btn-soft--lg" type="button" id="importBtn">
+    <span class="material-symbols-outlined icon-18">upload_file</span><span>Nhập từ file</span>
+  </button>
   <button class="btn-primary vt-add" type="button" id="newUserBtn">
     <span class="material-symbols-outlined icon-18">person_add</span><span>Tạo tài khoản</span>
   </button>
@@ -18,7 +21,10 @@
 <div class="vault admin" id="admin"
      data-user-create="{{ url_for('api_admin_user_create') }}"
      data-user-item="{{ url_for('api_admin_user_update', user_id=0) }}"
-     data-exam-item="{{ url_for('api_admin_exam_update', exam_id=0) }}">
+      data-user-approval="{{ url_for('api_admin_user_approval', user_id=0) }}"
+      data-user-bulk="{{ url_for('api_admin_users_bulk_approval') }}"
+  data-exam-item="{{ url_for('api_admin_exam_update', exam_id=0) }}"
+  data-user-import="{{ url_for('api_admin_users_import') }}">
 
   <!-- Đầu trang + thống kê -->
   <div class="page-head">
@@ -30,18 +36,20 @@
       <div class="page-head__title">
         <h1>Quản Trị Tài Khoản &amp; Kho Đề Thi</h1>
         <div class="tag-row">
-          <span class="chip chip--accent">{{ 'QUẢN LÝ TÀI KHOẢN' if tab == 'users' else 'QUẢN LÝ ĐỀ THI' }}</span>
+          <span class="chip chip--accent">{{ {'users': 'QUẢN LÝ TÀI KHOẢN', 'pending': 'DUYỆT ĐĂNG KÝ', 'exams': 'QUẢN LÝ ĐỀ THI'}[tab] }}</span>
         </div>
       </div>
     </div>
     <div class="vt-stats">
-      {% if tab == 'users' %}
+      {% if tab in ('users', 'pending') %}
       <div class="vt-stat"><span class="vt-dot"></span>
         <div><span class="vt-stat__label">TÀI KHOẢN</span><strong>{{ ustats.total }}</strong></div></div>
       <div class="vt-stat vt-stat--mid"><span class="material-symbols-outlined icon-16 vt-c-tertiary">shield_person</span>
         <div><span class="vt-stat__label">QUẢN TRỊ</span><strong class="vt-c-tertiary">{{ ustats.admins }}</strong></div></div>
       <div class="vt-stat"><span class="vt-dot vt-dot--danger"></span>
         <div><span class="vt-stat__label">ĐÃ KHÓA</span><strong class="vt-c-secondary">{{ ustats.locked }}</strong></div></div>
+      <div class="vt-stat vt-stat--mid"><span class="material-symbols-outlined icon-16 vt-c-tertiary">hourglass_top</span>
+        <div><span class="vt-stat__label">CHỜ DUYỆT</span><strong class="vt-c-tertiary">{{ ustats.pending }}</strong></div></div>
       {% else %}
       <div class="vt-stat"><span class="vt-dot"></span>
         <div><span class="vt-stat__label">TỔNG ĐỀ</span><strong>{{ estats.total }}</strong></div></div>
@@ -59,6 +67,11 @@
        href="{{ link(tab='users', q=None, role=None, subject=None, cohort=None, page=None) }}">
       <span class="material-symbols-outlined icon-18">group</span><span>Tài khoản</span>
     </a>
+    <a class="ad-tab {{ 'is-active' if tab == 'pending' }}"
+       href="{{ link(tab='pending', q=None, role=None, subject=None, cohort=None, page=None) }}">
+      <span class="material-symbols-outlined icon-18">how_to_reg</span><span>Chờ duyệt</span>
+      {% if ustats.pending %}<span class="ad-tab__n">{{ ustats.pending }}</span>{% endif %}
+    </a>
     <a class="ad-tab {{ 'is-active' if tab == 'exams' }}"
        href="{{ link(tab='exams', q=None, role=None, subject=None, cohort=None, page=None) }}">
       <span class="material-symbols-outlined icon-18">inventory_2</span><span>Đề thi</span>
@@ -71,7 +84,7 @@
     <div class="vt-search">
       <span class="material-symbols-outlined icon-18 vt-search__icon">search</span>
       <input id="adminSearch" name="q" type="text" value="{{ q }}" maxlength="100" autocomplete="off"
-             placeholder="{{ 'Tìm MSSV, họ tên, email...' if tab == 'users' else 'Tìm mã kho, tên đề, người đóng góp...' }}">
+             placeholder="{{ 'Tìm MSSV, họ tên, email...' if tab in ('users', 'pending') else 'Tìm mã kho, tên đề, người đóng góp...' }}">
       <span class="vt-search__keys"><kbd>Ctrl</kbd><kbd>K</kbd></span>
     </div>
     <div class="vt-filters">
@@ -86,7 +99,7 @@
           </select>
           <span class="material-symbols-outlined icon-16 vt-select__icon">expand_more</span>
         </div>
-        {% else %}
+        {% elif tab == 'exams' %}
         <div class="vt-select">
           <select name="subject" data-autosubmit aria-label="Lọc theo môn">
             <option value="">Tất cả môn</option>
@@ -113,7 +126,40 @@
   <!-- Bảng -->
   {% if rows %}
   <div class="ad-tablewrap">
-    {% if tab == 'users' %}
+    {% if tab == 'pending' %}
+    <div class="ad-bulk">
+      <span class="ad-bulk__count">ĐÃ CHỌN: <b id="bulkCount">0</b></span>
+      <button class="btn-soft" type="button" id="bulkReject" disabled>
+        <span class="material-symbols-outlined icon-16">close</span><span>TỪ CHỐI</span></button>
+      <button class="btn-primary btn-primary--sm" type="button" id="bulkApprove" disabled>
+        <span class="material-symbols-outlined icon-16">done_all</span><span>DUYỆT ĐÃ CHỌN</span></button>
+    </div>
+    <table class="ad-table">
+      <thead><tr>
+        <th class="ad-check-col"><input type="checkbox" id="pickAll" aria-label="Chọn tất cả"></th>
+        <th>MSSV</th><th>Tài khoản</th><th>Ngày đăng ký</th><th></th>
+      </tr></thead>
+      <tbody>
+        {% for u in rows %}
+        <tr data-id="{{ u.id }}" data-mssv="{{ u.mssv or '' }}" data-email="{{ u.email }}">
+          <td class="ad-check-col"><input type="checkbox" class="ad-pick" value="{{ u.id }}" aria-label="Chọn {{ u.email }}"></td>
+          <td class="ad-mono">{{ u.mssv or '—' }}</td>
+          <td class="ad-name">
+            <strong>{{ u.full_name or '—' }}</strong>
+            <span class="ad-sub">{{ u.email }}</span>
+          </td>
+          <td class="ad-mono">{{ u.created_at[:16] }}</td>
+          <td class="ad-act">
+            <button class="vt-icon-btn vt-icon-btn--ok" type="button" data-act="approve-user" title="Duyệt" aria-label="Duyệt tài khoản">
+              <span class="material-symbols-outlined icon-18">check_circle</span></button>
+            <button class="vt-icon-btn vt-icon-btn--danger" type="button" data-act="reject-user" title="Từ chối" aria-label="Từ chối tài khoản">
+              <span class="material-symbols-outlined icon-18">cancel</span></button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% elif tab == 'users' %}
     <table class="ad-table">
       <thead><tr>
         <th>MSSV</th><th>Tài khoản</th><th>Vai trò</th><th>Trạng thái</th>
@@ -130,10 +176,15 @@
             <span class="ad-sub">{{ u.email }}</span>
           </td>
           <td><span class="vt-badge {{ 'is-published' if u.role == 'admin' else 'is-draft' }}">{{ role_labels[u.role]|upper }}</span></td>
-          <td><span class="vt-badge {{ 'is-draft' if u.is_active else 'is-pending' }}">{{ 'HOẠT ĐỘNG' if u.is_active else 'ĐÃ KHÓA' }}</span></td>
+            <td>{% if u.approval_status == 'rejected' %}<span class="vt-badge is-pending">BỊ TỪ CHỐI</span>
+              {% else %}<span class="vt-badge {{ 'is-draft' if u.is_active else 'is-pending' }}">{{ 'HOẠT ĐỘNG' if u.is_active else 'ĐÃ KHÓA' }}</span>{% endif %}</td>
           <td class="ad-mono">{{ u.n_exams }}</td>
           <td class="ad-mono">{{ u.created_at[:10] }}</td>
           <td class="ad-act">
+            {% if u.approval_status == 'rejected' %}
+            <button class="vt-icon-btn vt-icon-btn--ok" type="button" data-act="approve-user" title="Duyệt lại" aria-label="Duyệt lại">
+              <span class="material-symbols-outlined icon-18">check_circle</span></button>
+            {% endif %}
             <button class="vt-icon-btn" type="button" data-act="edit-user" title="Sửa / cấp quyền / đặt lại mật khẩu" aria-label="Sửa tài khoản">
               <span class="material-symbols-outlined icon-18">edit</span></button>
             <button class="vt-icon-btn" type="button" data-act="toggle-user" {{ 'disabled' if me }}
@@ -187,7 +238,7 @@
   {% else %}
   <section class="vt-empty">
     <span class="material-symbols-outlined">{{ 'group_off' if tab == 'users' else 'inventory_2' }}</span>
-    <strong>Không có dữ liệu phù hợp</strong>
+    <strong>{{ 'Không có yêu cầu nào đang chờ duyệt' if tab == 'pending' else 'Không có dữ liệu phù hợp' }}</strong>
     <p>Hãy thử đổi từ khóa hoặc bỏ bớt bộ lọc.</p>
     <a class="btn-soft" href="{{ link(q=None, role=None, subject=None, cohort=None, page=None) }}">Xóa bộ lọc</a>
   </section>
@@ -195,7 +246,7 @@
 
   <!-- Phân trang -->
   <footer class="vt-foot">
-    <div>Hiển thị <b>{{ first }} - {{ last }}</b> trong tổng số <b>{{ total }}</b> {{ 'tài khoản' if tab == 'users' else 'đề thi' }}</div>
+    <div>Hiển thị <b>{{ first }} - {{ last }}</b> trong tổng số <b>{{ total }}</b> {{ 'đề thi' if tab == 'exams' else 'tài khoản' }}</div>
     {% if pages > 1 %}
     <nav class="vt-pager" aria-label="Phân trang">
       {% if page > 1 %}
@@ -234,8 +285,8 @@
         </div>
         <div class="ad-row2">
           <div class="field">
-            <label class="label" for="uMssv">MSSV (8 chữ số)</label>
-            <input class="input input--mono" id="uMssv" type="text" inputmode="numeric" maxlength="8" placeholder="20235678">
+            <label class="label" for="uMssv">MSSV (chỉ gồm số)</label>
+            <input class="input input--mono" id="uMssv" type="text" inputmode="numeric" maxlength="30" placeholder="20235678">
             <span class="field-error" data-error-for="mssv"></span>
           </div>
           <div class="field">
@@ -358,6 +409,33 @@
     </form>
   </div>
 
+  <!-- ===== Modal: nhập tài khoản từ file .txt ===== -->
+  <div class="ad-modal" id="importModal" hidden>
+    <form class="ad-dialog" id="importForm" novalidate>
+      <div class="ad-dialog__head">
+        <span class="card__title"><span class="material-symbols-outlined icon-20 c-accent-soft">upload_file</span>
+          <span>Nhập tài khoản từ file Notepad</span></span>
+        <button class="icon-btn" type="button" data-close aria-label="Đóng"><span class="material-symbols-outlined icon-18">close</span></button>
+      </div>
+      <div class="ad-dialog__body">
+        <div class="alert alert--error ad-formerr" role="alert" hidden></div>
+        <p class="ad-confirm">Mỗi dòng một tài khoản: <b>MSSV</b> rồi <b>mật khẩu</b>, cách nhau bằng dấu cách, Tab hoặc dấu phẩy. Tài khoản tạo ra mặc định là <b>Sinh viên</b>.</p>
+        <pre class="ad-sample">20235678 Matkhau@123
+20235679,Abc12345
+# dòng bắt đầu bằng # sẽ bị bỏ qua</pre>
+        <button class="btn-soft btn-soft--lg ad-file" type="button" id="importPick">
+          <span class="material-symbols-outlined icon-18">folder_open</span><span id="importFileName">Chọn tệp .txt từ thiết bị</span>
+        </button>
+        <input type="file" id="importFile" accept=".txt,text/plain" hidden>
+        <div class="ad-result" id="importResult" hidden></div>
+      </div>
+      <div class="ad-dialog__foot">
+        <button class="btn-soft" type="button" data-close>Đóng</button>
+        <button class="btn-primary" type="submit" id="importSave"><span class="material-symbols-outlined icon-18">group_add</span><span id="importSaveLabel">Tạo tài khoản</span></button>
+      </div>
+    </form>
+  </div>
+
   <!-- ===== Modal: xác nhận ===== -->
   <div class="ad-modal" id="confirmModal" hidden>
     <div class="ad-dialog ad-dialog--sm">
@@ -385,14 +463,17 @@
 
   var root = document.getElementById("admin");
   var csrf = document.querySelector('meta[name="csrf-token"]').content;
-  var URL = { userCreate: root.dataset.userCreate, userItem: root.dataset.userItem, examItem: root.dataset.examItem };
+  var URL = { userCreate: root.dataset.userCreate, userItem: root.dataset.userItem, examItem: root.dataset.examItem,
+              userImport: root.dataset.userImport, userApproval: root.dataset.userApproval, userBulk: root.dataset.userBulk };
   function $(id) { return document.getElementById(id); }
   function itemUrl(base, id) { return base.replace(/0$/, String(id)); }
+  function approvalUrl(id) { return URL.userApproval.replace("/0/", "/" + id + "/"); }
 
   function api(method, url, body) {
     var opt = { method: method, credentials: "same-origin",
                 headers: { "X-CSRF-Token": csrf, "Accept": "application/json" } };
-    if (body) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    if (body instanceof FormData) { opt.body = body; }
+    else if (body) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
     return fetch(url, opt).then(function (r) {
       return r.text().then(function (t) {
         var d = null; try { d = JSON.parse(t); } catch (e) {}
@@ -497,6 +578,69 @@
     });
   });
 
+  /* ---- Nhập tài khoản từ file .txt ---- */
+  var importModal = $("importModal"), importForm = $("importForm"), importFile = $("importFile");
+  var importDone = false;
+
+  function resetImport() {
+    importDone = false;
+    clearErr(importForm);
+    importFile.value = "";
+    $("importFileName").textContent = "Chọn tệp .txt từ thiết bị";
+    $("importResult").hidden = true;
+    $("importResult").textContent = "";
+    $("importSaveLabel").textContent = "Tạo tài khoản";
+    busy($("importSave"), false);
+  }
+  if ($("importBtn")) $("importBtn").addEventListener("click", function () { resetImport(); openM(importModal); });
+  $("importPick").addEventListener("click", function () { if (!importDone) importFile.click(); });
+  importFile.addEventListener("change", function () {
+    $("importFileName").textContent = importFile.files[0] ? importFile.files[0].name : "Chọn tệp .txt từ thiết bị";
+  });
+
+  function showImportResult(d) {
+    var box = $("importResult");
+    box.textContent = ""; box.hidden = false;
+    var sum = document.createElement("p");
+    sum.className = "ad-result__sum";
+    sum.textContent = "Đã tạo " + d.created + " tài khoản" + (d.skipped.length ? ", bỏ qua " + d.skipped.length + " dòng" : "") + ".";
+    box.appendChild(sum);
+    if (d.skipped.length) {
+      var ul = document.createElement("ul");
+      ul.className = "ad-result__list";
+      d.skipped.forEach(function (s) {
+        var li = document.createElement("li");
+        li.textContent = "Dòng " + s.line + (s.mssv ? " (" + s.mssv + ")" : "") + ": " + s.reason;
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+  }
+
+  importForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (importDone) { location.reload(); return; }
+    clearErr(importForm);
+    var file = importFile.files[0];
+    if (!file) {
+      var a = importForm.querySelector(".ad-formerr");
+      a.textContent = "Hãy chọn một tệp .txt trước."; a.hidden = false; return;
+    }
+    var fd = new FormData(); fd.append("file", file);
+    var btn = $("importSave"); busy(btn, true);
+    api("POST", URL.userImport, fd).then(function (res) {
+      busy(btn, false);
+      if (res.data && res.data.ok) {
+        importDone = true;
+        showImportResult(res.data);
+        $("importSaveLabel").textContent = "Đóng & tải lại";
+      } else applyErr(importForm, res);
+    });
+  });
+  importModal.addEventListener("click", function (e) {
+    if (importDone && (e.target.closest("[data-close]") || e.target === importModal)) location.reload();
+  });
+
   /* ---- Đề thi ---- */
   var examForm = $("examForm");
   examForm.addEventListener("submit", function (e) {
@@ -531,6 +675,16 @@
         ask("Xóa tài khoản", "Xóa vĩnh viễn tài khoản " + d.email + "? Không thể hoàn tác.", "Xóa",
             function () { return api("DELETE", itemUrl(URL.userItem, d.id)); });
         break;
+      case "approve-user":
+        api("POST", approvalUrl(d.id), { action: "approve" }).then(function (res) {
+          if (res.data && res.data.ok) location.reload();
+          else pageErr((res.data && res.data.error) || "Thao tác thất bại.");
+        });
+        break;
+      case "reject-user":
+        ask("Từ chối đăng ký", "Từ chối đăng ký của " + d.email + "? Người này sẽ không đăng nhập được.", "Từ chối",
+            function () { return api("POST", approvalUrl(d.id), { action: "reject" }); });
+        break;
       case "edit-exam":
         clearErr(examForm);
         $("eId").value = d.id; $("eVault").value = d.vault; $("eTitle").value = d.title;
@@ -545,6 +699,40 @@
         break;
     }
   });
+
+  /* ---- Duyệt hàng loạt (tab Chờ duyệt) ---- */
+  function checkedIds() {
+    return Array.prototype.map.call(document.querySelectorAll(".ad-pick:checked"),
+      function (c) { return Number(c.value); });
+  }
+  function updateBulk() {
+    var n = checkedIds().length, all = document.querySelectorAll(".ad-pick");
+    $("bulkCount").textContent = n;
+    $("bulkApprove").disabled = $("bulkReject").disabled = (n === 0);
+    $("pickAll").checked = n > 0 && n === all.length;
+  }
+  if ($("bulkApprove")) {
+    $("pickAll").addEventListener("change", function () {
+      var on = this.checked;
+      Array.prototype.forEach.call(document.querySelectorAll(".ad-pick"), function (c) { c.checked = on; });
+      updateBulk();
+    });
+    document.addEventListener("change", function (e) {
+      if (e.target.classList.contains("ad-pick")) updateBulk();
+    });
+    $("bulkApprove").addEventListener("click", function () {
+      var btn = this; busy(btn, true);
+      api("POST", URL.userBulk, { action: "approve", ids: checkedIds() }).then(function (res) {
+        if (res.data && res.data.ok) { location.reload(); return; }
+        busy(btn, false); pageErr((res.data && res.data.error) || "Thao tác thất bại.");
+      });
+    });
+    $("bulkReject").addEventListener("click", function () {
+      var ids = checkedIds();
+      ask("Từ chối đăng ký", "Từ chối " + ids.length + " yêu cầu đã chọn?", "Từ chối",
+          function () { return api("POST", URL.userBulk, { action: "reject", ids: ids }); });
+    });
+  }
 
   /* ---- Tìm kiếm / lọc ---- */
   var search = $("adminSearch");

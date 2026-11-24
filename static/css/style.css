@@ -825,3 +825,6 @@ select.input { appearance: none; -webkit-appearance: none; cursor: pointer; padd
   .btn-alt, .btn-outline { transition: transform .15s, background .15s, color .15s; }
   .btn-outline:hover { transform: translateY(-1px); }
 }
+.field-error { font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em; color: #ffb4ab; }
+.register-hint { margin: 0; text-align: center; font-family: var(--font-mono); font-size: 10px;
+  letter-spacing: .12em; color: var(--text-muted); }

@@ -1,0 +1,161 @@
+{% extends "base_app.html" %}
+{% block title %}Tính điểm môn Nhật{% endblock %}
+
+{% block crumbs %}
+<span>HUST IT-E6</span><span class="sep">/</span><span class="is-current">Tính điểm môn Nhật</span>
+{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/japanese.css') }}">
+
+<div id="jp">
+  <div class="page-head">
+    <div class="page-head__left">
+      <div class="crumbs crumbs--small"><span>Công cụ</span><span class="sep">/</span><span class="is-current">Nhật 3</span></div>
+      <div class="page-head__title">
+        <h1>Tính điểm môn Nhật 3</h1>
+      </div>
+    </div>
+    <div class="telemetry">
+      <div class="telemetry__text">
+        <span class="label">Điều kiện qua môn</span>
+        <strong>Tổng kết ≥ 4.0</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <!-- ================= NHẬP ĐIỂM ================= -->
+    <div class="col">
+
+      <section class="card">
+        <div class="card__head">
+          <div class="card__title"><span class="material-symbols-outlined icon-18 c-accent-soft">fact_check</span>Chuyên cần &amp; bài tập về nhà</div>
+          <span class="bay-state">THANG 10</span>
+        </div>
+        <div class="jp-two">
+          <div class="field">
+            <label class="label label--split" for="cc"><span>Chuyên cần (10%)</span><span>/ 10</span></label>
+            <input class="input input--mono" id="cc" inputmode="decimal" autocomplete="off" placeholder="Để trống = tính 10">
+            <div class="field-error" data-err="cc"></div>
+          </div>
+          <div class="field">
+            <label class="label label--split" for="btvn"><span>Bài tập về nhà</span><span>/ 10</span></label>
+            <input class="input input--mono" id="btvn" inputmode="decimal" autocomplete="off" placeholder="Để trống = tính 10">
+            <div class="field-error" data-err="btvn"></div>
+          </div>
+        </div>
+        <p class="jp-note">Hai ô này chưa có thì để trống, hệ thống tạm tính 10/10 và ghi chú trong kết quả. Nhập điểm thật khi có.</p>
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <div class="card__title"><span class="material-symbols-outlined icon-18 c-accent-soft">edit_note</span>Mini test</div>
+          <span class="bay-state">THANG 30 · TRỌNG SỐ 2/3 ĐIỂM TRÊN LỚP</span>
+        </div>
+        <div class="field">
+          <label class="label" for="mtText">Dán hoặc gõ các điểm mini test</label>
+          <textarea class="input input--mono jp-mt-area" id="mtText" rows="3" spellcheck="false" autocomplete="off"
+            placeholder="19/30 20/30 25/30 ..."></textarea>
+          <div class="field-error" data-err="mtText"></div>
+        </div>
+        <div class="jp-actions">
+          <span class="jp-hint">Cách nhau bằng dấu cách, dấu phẩy hoặc xuống dòng. Gõ 19 hoặc 19/30 đều được; số thập phân dùng dấu chấm.</span>
+          <span class="jp-avg" id="mtAvg">Chưa có điểm</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <div class="card__title"><span class="material-symbols-outlined icon-18 c-accent-soft">school</span>Kamatsu (giữa kỳ)</div>
+          <span class="bay-state">THANG 100 · 3 BÀI · LẤY TRUNG BÌNH</span>
+        </div>
+        <div class="jp-three">
+          {% for i in (1, 2, 3) %}
+          <div class="field">
+            <label class="label label--split" for="km{{ i }}"><span>Kamatsu {{ i }}</span><span>/ 100</span></label>
+            <input class="input input--mono input--center" id="km{{ i }}" data-km inputmode="decimal" autocomplete="off" placeholder="—">
+            <div class="field-error" data-err="km{{ i }}"></div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="jp-actions"><span class="jp-avg" id="kmAvg">Chưa có điểm</span></div>
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <div class="card__title"><span class="material-symbols-outlined icon-18 c-accent-soft">science</span>Thử điểm cuối kỳ</div>
+          <span class="bay-state">THANG 200</span>
+        </div>
+        <div class="jp-try">
+          <div class="field">
+            <label class="label" for="tryFinal">Giả sử bạn được</label>
+            <input class="input input--mono" id="tryFinal" inputmode="decimal" autocomplete="off" placeholder="0 – 200">
+            <div class="field-error" data-err="tryFinal"></div>
+          </div>
+          <div class="jp-try__out" id="tryOut">Nhập điểm giả định để xem tổng kết.</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ================= KẾT QUẢ ================= -->
+    <div class="col">
+
+      <section class="card jp-hero" id="needCard" data-state="empty">
+        <div class="card__head">
+          <div class="card__title"><span class="material-symbols-outlined icon-18 c-accent-soft">target</span>Cuối kỳ cần đạt để qua môn</div>
+          <span class="badge" id="needBadge">CHỜ DỮ LIỆU</span>
+        </div>
+        <div class="jp-need">
+          <div class="jp-need__num" id="needNum">—</div>
+          <div class="jp-need__sub" id="needSub">Nhập ít nhất 1 điểm mini test và 1 điểm Kamatsu.</div>
+        </div>
+        <div class="jp-note" id="needNote" hidden></div>
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <div class="card__title"><span class="material-symbols-outlined icon-18 c-accent-soft">bar_chart</span>Điểm thành phần</div>
+          <span class="bay-state" id="partialState">—</span>
+        </div>
+        <div class="jp-break" id="breakdown"></div>
+        <div class="jp-sum">
+          <span>Tạm tính chưa có cuối kỳ</span>
+          <strong id="partialVal">—</strong>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <div class="card__title"><span class="material-symbols-outlined icon-18 c-accent-soft">flag</span>Muốn tổng kết cao hơn thì sao?</div>
+          <span class="bay-state">SAU LÀM TRÒN</span>
+        </div>
+        <div class="table-wrap">
+          <table class="table jp-table">
+            <thead><tr><th>Mục tiêu</th><th>Cuối kỳ cần</th><th>Quy đổi</th></tr></thead>
+            <tbody id="goalBody"><tr><td colspan="3" class="muted">Chưa đủ dữ liệu.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <div class="card__title"><span class="material-symbols-outlined icon-18 c-accent-soft">info</span>Cách tính</div>
+        </div>
+        <ul class="jp-rules">
+          <li>Điểm trên lớp = (BTVN + 2 × mini test) / 3, mini test quy về thang 10 (điểm / 30 × 10).</li>
+          <li>Giữa kỳ = trung bình các bài Kamatsu (điểm / 100 × 10).</li>
+          <li>Cuối kỳ quy về thang 10 (điểm / 200 × 10).</li>
+          <li>Tổng kết = 10% chuyên cần + 30% trên lớp + 30% giữa kỳ + 30% cuối kỳ.</li>
+          <li>Làm tròn: .0–.2 → .0, .3–.7 → .5, .8–.9 → lên số nguyên tiếp theo. Qua môn khi từ 4.0.</li>
+          <li>Cần đủ điều kiện dự thi: nghỉ quá 20% (năm 3-4) hoặc 15% (năm 1-2), hoặc nghỉ không phép từ lần thứ 5 thì không được thi.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/japanese.js') }}"></script>
+{% endblock %}

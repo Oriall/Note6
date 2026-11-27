@@ -41,6 +41,9 @@
         <a class="nav__item {{ 'is-active' if request.endpoint == 'contribute' }}" href="{{ url_for('contribute') }}">
           <span class="material-symbols-outlined icon-20">upload_file</span><span>Đóng góp đề thi</span>
         </a>
+        <a class="nav__item {{ 'is-active' if request.endpoint == 'japanese_grade' }}" href="{{ url_for('japanese_grade') }}">
+          <span class="material-symbols-outlined icon-20">calculate</span><span>Tính điểm môn Nhật</span>
+        </a>
         {% if current_user.is_admin %}
         <a class="nav__item {{ 'is-active' if request.endpoint == 'admin' }}" href="{{ url_for('admin') }}">
           <span class="material-symbols-outlined icon-20">admin_panel_settings</span><span>Quản trị hệ thống</span>

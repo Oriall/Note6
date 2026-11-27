@@ -1,0 +1,79 @@
+/* ============ TÍNH ĐIỂM MÔN NHẬT ============ */
+#jp .jp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+#jp .jp-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+@media (max-width: 560px) {
+  #jp .jp-two, #jp .jp-three { grid-template-columns: 1fr; }
+}
+
+#jp .jp-note {
+  margin: 0; font: 400 12px/18px var(--font-body); color: var(--text-muted);
+}
+#jp .jp-note[hidden] { display: none; }
+
+/* Mini test */
+#jp .jp-mt-area { resize: vertical; min-height: 5.5rem; line-height: 22px; letter-spacing: .06em; }
+#jp .jp-hint { flex: 1 1 16rem; font: 400 12px/18px var(--font-body); color: var(--text-muted); }
+
+#jp .jp-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+#jp .jp-avg { font: 500 11px/14px var(--font-mono); letter-spacing: .08em; color: var(--text-muted); }
+#jp .jp-avg b { color: var(--accent-soft); font-weight: 600; }
+
+/* Thử điểm */
+#jp .jp-try { display: grid; grid-template-columns: 11rem 1fr; gap: 1rem; align-items: start; }
+#jp .jp-try__out {
+  align-self: stretch; display: flex; align-items: center; padding: .75rem 1rem; border-radius: 4px;
+  background: var(--surface-lowest); color: var(--text-muted); font: 400 13px/20px var(--font-body);
+}
+#jp .jp-try__out strong { color: var(--text); font-family: var(--font-head); font-size: 20px; margin: 0 .25rem; }
+@media (max-width: 560px) { #jp .jp-try { grid-template-columns: 1fr; } }
+
+/* Kết quả chính */
+#jp .jp-hero { border-left: 3px solid var(--outline-variant); }
+#jp .jp-hero[data-state="ok"]    { border-left-color: var(--accent); }
+#jp .jp-hero[data-state="free"]  { border-left-color: var(--accent-soft); }
+#jp .jp-hero[data-state="fail"]  { border-left-color: var(--danger); }
+#jp .jp-need { display: flex; flex-direction: column; gap: .25rem; padding: .25rem 0; }
+#jp .jp-need__num {
+  font: 700 56px/1 var(--font-head); letter-spacing: -.03em; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+#jp .jp-need__num small { font-size: 22px; font-weight: 500; color: var(--outline); letter-spacing: 0; margin-left: .25rem; }
+#jp .jp-hero[data-state="ok"] .jp-need__num   { color: var(--accent); }
+#jp .jp-hero[data-state="fail"] .jp-need__num { color: var(--danger-text); font-size: 30px; line-height: 38px; }
+#jp .jp-need__sub { font: 400 14px/20px var(--font-body); color: var(--text-muted); max-width: 34rem; }
+
+#jp .badge--ok   { background: rgba(255, 184, 0, .18); color: var(--accent-soft); }
+#jp .badge--fail { background: rgba(215, 59, 0, .2); color: var(--danger-light); }
+#jp .badge--idle { background: var(--surface-highest); color: var(--text-muted); }
+
+/* Điểm thành phần */
+#jp .jp-break { display: flex; flex-direction: column; gap: .875rem; }
+#jp .jp-row { display: grid; grid-template-columns: 1fr auto; gap: 6px .75rem; align-items: baseline; }
+#jp .jp-row__name { font: 500 13px/18px var(--font-body); }
+#jp .jp-row__name em {
+  margin-left: .5rem; font: 500 10px/12px var(--font-mono); letter-spacing: .1em;
+  font-style: normal; color: var(--warn);
+}
+#jp .jp-row__val { font: 600 12px/16px var(--font-mono); letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+#jp .jp-row__val span { color: var(--outline); font-weight: 500; }
+#jp .jp-row__bar { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: var(--surface); overflow: hidden; }
+#jp .jp-row__bar div { height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .3s ease; }
+#jp .jp-row--final .jp-row__bar div { background: var(--surface-highest); }
+#jp .jp-row--final .jp-row__val { color: var(--outline); }
+#jp .jp-sum {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
+  padding: .75rem 1rem; border-radius: 4px; background: var(--surface-lowest);
+  font: 400 13px/18px var(--font-body); color: var(--text-muted);
+}
+#jp .jp-sum strong { font: 700 20px/28px var(--font-head); color: var(--text); font-variant-numeric: tabular-nums; }
+#jp .jp-sum strong span { font-size: 13px; color: var(--outline); font-weight: 500; }
+
+/* Bảng mục tiêu */
+#jp .jp-table td { font-variant-numeric: tabular-nums; }
+#jp .jp-table .is-no { color: var(--outline); }
+#jp .jp-table .is-ok { color: var(--accent-soft); font-weight: 600; }
+#jp .jp-table tr.is-done td { color: var(--text-muted); }
+
+/* Quy tắc */
+#jp .jp-rules { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .375rem;
+  font: 400 13px/19px var(--font-body); color: var(--text-muted); }

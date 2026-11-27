@@ -678,6 +678,12 @@ def contribute():
     )
 
 
+@app.route("/tinh-diem-nhat")
+@login_required
+def japanese_grade():
+    return render_template("japanese.html")
+
+
 @app.route("/api/vault-id")
 @login_required
 def api_vault_id():

@@ -7,11 +7,13 @@
 {% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tags.css') }}">
 <div id="contribute"
      data-upload-url="{{ url_for('api_upload') }}"
      data-delete-url="{{ url_for('api_upload_delete', file_id=0) }}"
      data-vault-url="{{ url_for('api_vault_id') }}"
      data-create-url="{{ url_for('api_create_exam') }}"
+  data-subject-url="{{ url_for('api_subject_create') }}"
      data-home-url="{{ url_for('dashboard') }}"
      data-max-bytes="{{ max_bytes }}">
 
@@ -174,17 +176,30 @@
             <span class="field-error" data-error-for="title"></span>
           </div>
 
-          <!-- Môn học -->
+          <!-- Môn học (tag có màu, tạo thêm được) -->
           <div class="field">
-            <span class="label">Môn học khảo thí</span>
-            <div class="choices">
+            <span class="label label--split">
+              <span>Môn học khảo thí</span>
+              <span class="c-accent-soft">KHÔNG CÓ MÔN? BẤM "THÊM MÔN"</span>
+            </span>
+            <div class="choices" id="subjectChoices">
               {% for s in subjects %}
-              <label class="choice">
+              <label class="choice" data-name="{{ s.name }}" style="--dot: {{ s.color or '#ffc174' }}">
                 <input type="radio" name="subject_id" value="{{ s.id }}" {{ 'checked' if loop.first }}>
-                <span>{{ s.name }}</span>
+                <span><i class="tag-dot"></i>{{ s.name }}</span>
               </label>
               {% endfor %}
+              <button class="choice-add" id="tagAddBtn" type="button">
+                <span class="material-symbols-outlined icon-16">add</span>Thêm môn
+              </button>
             </div>
+            <div class="tag-new" id="tagNew" hidden>
+              <input class="input" id="tagInput" type="text" maxlength="40" autocomplete="off"
+                     placeholder="Gõ để tìm hoặc tạo, VD: Xác suất thống kê">
+              <button class="btn-soft" id="tagCreate" type="button">Tạo tag</button>
+              <button class="btn-soft" id="tagCancel" type="button">Hủy</button>
+            </div>
+            <span class="field-error" id="tagError"></span>
             <span class="field-error" data-error-for="subject_id"></span>
           </div>
 
@@ -321,4 +336,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/upload.js') }}"></script>
+<script src="{{ url_for('static', filename='js/subject-tags.js') }}"></script>
 {% endblock %}

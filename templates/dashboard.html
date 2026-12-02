@@ -13,6 +13,7 @@
 {% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tags.css') }}">
 {% set badge = {'published': 'is-published', 'pending': 'is-pending', 'draft': 'is-draft'} %}
 <div class="vault">
 
@@ -63,8 +64,9 @@
           <span>Tất cả</span><span class="vt-pill__n">{{ stats.total }}</span>
         </a>
         {% for s in subjects %}
-        <a class="vt-pill {{ 'is-active' if subject_id == s.id }}" href="{{ link(subject=s.id) }}">
-          <span>{{ s.name }}</span><span class="vt-pill__n">{{ s.n }}</span>
+        <a class="vt-pill {{ 'is-active' if subject_id == s.id }}" href="{{ link(subject=s.id) }}"
+           style="--dot: {{ s.color or '#ffc174' }}">
+          <i class="tag-dot"></i><span>{{ s.name }}</span><span class="vt-pill__n">{{ s.n }}</span>
         </a>
         {% endfor %}
       </div>
@@ -105,7 +107,7 @@
           <span class="vt-badge {{ badge[e.status] }}">{{ status_labels[e.status]|upper }}</span>
         </div>
         <h2 class="vt-card__title">{{ e.title }}</h2>
-        <p class="vt-card__sub">{{ e.subject_name }} &bull; {{ e.cohort }} &bull; {{ e.source_name }}</p>
+        <p class="vt-card__sub"><i class="tag-dot" style="--dot: {{ e.subject_color or '#ffc174' }}"></i>{{ e.subject_name }} &bull; {{ e.cohort }} &bull; {{ e.source_name }}</p>
       </div>
       <div class="vt-card__foot">
         <div class="vt-card__meta">

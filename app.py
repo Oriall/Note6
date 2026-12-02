@@ -56,6 +56,7 @@ from flask_login import (LoginManager, UserMixin, current_user, login_required,
 from werkzeug.security import check_password_hash, generate_password_hash
 load_dotenv()
 import drive_storage
+import subjects
 
 # ----------------------------------------------------------------------------
 # CAU HINH
@@ -94,11 +95,11 @@ SEED_NAME = "Ban Học Tập IT-E6"
 # Du lieu danh muc (chi dung de seed lan dau; sau do doc tu database)
 SEED_SUBJECTS = ["Giải tích", "Đại số", "Vật lý ĐC", "Cấu trúc DL",
                  "Kỹ thuật LTr", "Kiến trúc MT", "Mạng MT", "Anh văn BKHN"]
-SEED_SOURCES = ["Viện Toán Tin - Đại học Bách Khoa Hà Nội",
-                "Khoa Khoa Học Máy Tính - SoICT HUST",
-                "Khoa Kỹ Thuật Máy Tính - SoICT HUST",
-                "Viện Vật Lý Kỹ Thuật - HUST",
-                "Khoa Ngoại Ngữ - ĐHBK Hà Nội"]
+SEED_SOURCES = ["Viện Toán ứng dụng và Tin học (SAMI)",
+                "Trường CNTT&TT (SoICT) - Khoa Khoa học máy tính",
+                "Trường CNTT&TT (SoICT) - Khoa Kỹ thuật máy tính",
+                "Viện Vật lý kỹ thuật (SEP)",
+                "Khoa Ngoại ngữ (SOFL)"]
 
 COHORTS = [("K68", "K68 (Năm 1 & 2)"), ("K67", "K67"), ("K66", "K66")]
 GRADING_SCALES = [("10", "Thang 10"), ("4", "Thang 4"), ("100", "Thang 100")]
@@ -178,8 +179,11 @@ CREATE TABLE IF NOT EXISTS "User" (
 );
 
 CREATE TABLE IF NOT EXISTS Subject (
-    id   INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT UNIQUE NOT NULL
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT UNIQUE NOT NULL,
+    color      TEXT,
+    created_by INTEGER,          -- NULL = môn có sẵn; có giá trị = tag do người dùng tạo
+    created_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS Source (
@@ -239,8 +243,8 @@ def cleanup_stale_uploads(db):
     for r in rows:
         remove_file_assets(r["id"], r["stored_name"], r["drive_file_id"])
         db.execute("DELETE FROM ExamFile WHERE id = ?", (r["id"],))
-    if rows:
-        db.commit()
+    subjects.cleanup_unused(db, limit)
+    db.commit()
 
 
 def remove_file_assets(file_id, stored_name, drive_file_id=None):
@@ -285,6 +289,7 @@ def init_db():
         db.executemany("INSERT INTO Subject (name) VALUES (?)", [(s,) for s in SEED_SUBJECTS])
     if not db.execute("SELECT 1 FROM Source").fetchone():
         db.executemany("INSERT INTO Source (name) VALUES (?)", [(s,) for s in SEED_SOURCES])
+    subjects.migrate(db)
     db.execute("UPDATE Exam SET status = 'published' WHERE status != 'published'")
     db.commit()
     cleanup_stale_uploads(db)
@@ -602,7 +607,7 @@ def dashboard():
 
     exams = db.execute(
         f"""SELECT e.id, e.vault_id, e.title, e.cohort, e.status, e.num_questions,
-                   e.duration_min, e.created_at, s.name AS subject_name,
+               e.duration_min, e.created_at, s.name AS subject_name, s.color AS subject_color,
                    src.name AS source_name, f.id AS file_id, f.ext
             {from_sql} WHERE {where_sql}
             ORDER BY e.id DESC LIMIT ? OFFSET ?""",
@@ -620,10 +625,12 @@ def dashboard():
     ).fetchone()
 
     subjects = db.execute(
-        f"""SELECT s.id, s.name, COUNT(e.id) AS n
+        f"""SELECT s.id, s.name, s.color, COUNT(e.id) AS n
             FROM Subject s LEFT JOIN Exam e ON e.subject_id = s.id AND {scope_sql}
-            GROUP BY s.id ORDER BY s.id""",
-        scope_args,
+            GROUP BY s.id
+            HAVING s.created_by IS NULL OR COUNT(e.id) > 0 OR s.id = ?
+            ORDER BY s.id""",
+        scope_args + [subject_id or 0],
     ).fetchall()
 
     def link(**over):
@@ -667,7 +674,7 @@ def contribute():
     }
     return render_template(
         "upload.html",
-        subjects=db.execute("SELECT id, name FROM Subject ORDER BY id").fetchall(),
+        subjects=db.execute("SELECT id, name, color FROM Subject ORDER BY id").fetchall(),
         sources=db.execute("SELECT id, name FROM Source ORDER BY id").fetchall(),
         cohorts=COHORTS,
         scales=GRADING_SCALES,
@@ -1494,6 +1501,8 @@ def api_admin_exam_delete(exam_id):
     db.commit()
     flash(f"Đã xóa đề thi {row['vault_id']} và tệp đính kèm.", "info")
     return jsonify({"ok": True})
+
+subjects.register(app, get_db, verify_csrf, jerr)
 
 # ----------------------------------------------------------------------------
 if __name__ == "__main__":

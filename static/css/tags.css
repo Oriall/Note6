@@ -1,0 +1,25 @@
+/* ============ TAG MÔN HỌC (kiểu GitHub label) ============ */
+.tag-dot {
+  display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%;
+  background: var(--dot, var(--accent-soft)); vertical-align: baseline; flex: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .35);
+}
+.vt-pill .tag-dot { margin-right: 0; }
+.vt-card__sub .tag-dot { margin-right: 6px; vertical-align: 1px; }
+
+.choice.is-hidden { display: none; }
+
+.choice-add {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px .5rem; border-radius: 4px;
+  border: 1px dashed rgba(255, 184, 0, .45); background: transparent; color: var(--accent-soft);
+  font-family: var(--font-mono); font-size: 10px; line-height: 12px; letter-spacing: .12em; font-weight: 600;
+  cursor: pointer; transition: background .15s, color .15s;
+}
+.choice-add:hover { background: rgba(255, 184, 0, .1); color: var(--accent-light); }
+.choice-add:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+.choice-add[hidden] { display: none; }
+
+.tag-new { display: flex; flex-wrap: wrap; gap: .25rem; align-items: stretch; }
+.tag-new[hidden] { display: none; }
+.tag-new .input { flex: 1 1 12rem; min-width: 0; }
+.tag-new .btn-soft:disabled { opacity: .45; cursor: not-allowed; }

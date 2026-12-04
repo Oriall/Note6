@@ -165,12 +165,20 @@
 </div>
 {% endblock %}
 
+
 {% block scripts %}
 <script>
 (function () {
   "use strict";
 
+  var form = document.getElementById("filterForm");
   var search = document.getElementById("examSearchInput");
+  var DELAY = 250;          // ms chờ sau lần gõ cuối
+  var timer = null;
+  var controller = null;    // huỷ request cũ khi có request mới
+  var composing = false;    // đang gõ dở bằng bộ gõ tiếng Việt (Telex/VNI)
+
+  // ---- Ctrl+K để focus ô tìm kiếm ----
   document.addEventListener("keydown", function (e) {
     if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) {
       e.preventDefault();
@@ -178,28 +186,114 @@
     }
   });
 
+  // ---- Lọc khóa / trạng thái: giữ nguyên hành vi cũ ----
   Array.prototype.forEach.call(document.querySelectorAll("[data-autosubmit]"), function (sel) {
     sel.addEventListener("change", function () { sel.form.submit(); });
   });
 
+  // ---- Mở thẻ đề thi (dùng event delegation để vẫn chạy sau khi lưới được thay) ----
   function openCard(card) {
     var href = card.dataset.href;
     if (!href) return;
     if (card.dataset.zip === "1") window.location.href = href;
     else window.open(href, "_blank", "noopener");
   }
-  Array.prototype.forEach.call(document.querySelectorAll(".vt-card"), function (card) {
-    card.addEventListener("click", function (e) {
-      if (e.target.closest("a, button")) return;
-      openCard(card);
-    });
-    card.addEventListener("keydown", function (e) {
-      if (e.target === card && (e.key === "Enter" || e.key === " ")) {
-        e.preventDefault();
-        openCard(card);
-      }
-    });
+  document.addEventListener("click", function (e) {
+    var card = e.target.closest(".vt-card");
+    if (!card || e.target.closest("a, button")) return;
+    openCard(card);
   });
+  document.addEventListener("keydown", function (e) {
+    var card = e.target.closest && e.target.closest(".vt-card");
+    if (card && e.target === card && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      openCard(card);
+    }
+  });
+
+  // ---- Tìm kiếm ngay khi gõ ----
+  function buildUrl() {
+    var params = new URLSearchParams();
+    new FormData(form).forEach(function (value, key) {
+      value = String(value).trim();
+      if (value !== "") params.append(key, value);
+    });
+    var qs = params.toString();
+    return form.getAttribute("action") + (qs ? "?" + qs : "");
+  }
+
+  function swap(selector, doc) {
+    var cur = document.querySelector(selector);
+    var next = doc.querySelector(selector);
+    if (cur && next) cur.replaceWith(next);
+  }
+
+  function liveSearch() {
+    var url = buildUrl();
+    if (controller) controller.abort();
+    controller = new AbortController();
+    var vault = document.querySelector(".vault");
+    if (vault) vault.classList.add("is-loading");
+
+    fetch(url, {
+      signal: controller.signal,
+      credentials: "same-origin",
+      headers: { "X-Requested-With": "fetch" }
+    })
+      .then(function (res) {
+        // Hết phiên đăng nhập -> bị chuyển sang trang login, tải lại cho đúng
+        if (res.redirected && res.url.indexOf("/login") !== -1) {
+          window.location.href = res.url;
+          return null;
+        }
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.text();
+      })
+      .then(function (html) {
+        if (html === null) return;
+        var doc = new DOMParser().parseFromString(html, "text/html");
+
+        // Kết quả: lưới đề hoặc khối "không tìm thấy"
+        var cur = document.querySelector(".vt-grid, .vt-empty");
+        var next = doc.querySelector(".vt-grid, .vt-empty");
+        if (cur && next) cur.replaceWith(next);
+
+        swap(".vt-foot", doc);    // "Hiển thị x - y trong tổng số..." + phân trang
+        swap(".vt-pills", doc);   // link + số đếm trên nút môn đã mang theo từ khóa mới
+
+        history.replaceState(null, "", url);
+      })
+      .catch(function (err) {
+        if (err.name === "AbortError") return;
+        console.error("Live search lỗi:", err);
+      })
+      .finally(function () {
+        if (vault) vault.classList.remove("is-loading");
+      });
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(liveSearch, DELAY);
+  }
+
+  if (search && form) {
+    search.addEventListener("compositionstart", function () { composing = true; });
+    search.addEventListener("compositionend", function () {
+      composing = false;
+      schedule();
+    });
+    search.addEventListener("input", function () {
+      if (composing) return;   // chờ gõ xong dấu tiếng Việt rồi mới tìm
+      schedule();
+    });
+    // Nhấn Enter: tìm ngay, không reload trang
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      clearTimeout(timer);
+      liveSearch();
+    });
+  }
 })();
 </script>
 {% endblock %}

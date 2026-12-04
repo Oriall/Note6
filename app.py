@@ -80,7 +80,7 @@ app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-me-in-p
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 # Bat dong duoi khi chay HTTPS:
-# app.config["SESSION_COOKIE_SECURE"] = True
+app.config["SESSION_COOKIE_SECURE"] = True
 app.config["REMEMBER_COOKIE_DURATION"] = timedelta(days=30)
 app.config["REMEMBER_COOKIE_HTTPONLY"] = True
 app.config["REMEMBER_COOKIE_SAMESITE"] = "Lax"
@@ -589,9 +589,9 @@ def dashboard():
         args.append(cohort)
     if q:
         like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        where.append("(e.title LIKE ? ESCAPE '\\' OR e.vault_id LIKE ? ESCAPE '\\' "
-                     "OR s.name LIKE ? ESCAPE '\\' OR src.name LIKE ? ESCAPE '\\')")
-        args += [like] * 4
+        # Chỉ tìm theo tiêu đề đề thi và tên tệp gốc, không tìm theo môn/nguồn
+        where.append("(e.title LIKE ? ESCAPE '\\' OR f.original_name LIKE ? ESCAPE '\\')")
+        args += [like] * 2
     where_sql = " AND ".join(where)
 
     from_sql = """FROM Exam e

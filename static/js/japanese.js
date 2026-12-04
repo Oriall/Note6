@@ -230,10 +230,33 @@
         (rounded >= PASS ? "qua môn" : "chưa qua môn");
     }
   }
-
+  // ---- Nhận dữ liệu từ extension Schooler (#d=base64) ----
+  function importFromHash() {
+    var m = /[#&]d=([^&]+)/.exec(location.hash);
+    if (!m) return;
+    try {
+      var d = JSON.parse(atob(decodeURIComponent(m[1])));
+      var num = function (x) { return typeof x === "number" && isFinite(x) && x >= 0; };
+      var mt = (d.mt || []).filter(function (x) { return num(x) && x <= MAX.mt; });
+      var km = (d.km || []).filter(function (x) { return num(x) && x <= MAX.km; }).slice(0, 3);
+      if (mt.length) $("#mtText").value = mt.map(function (v) { return v + "/" + MAX.mt; }).join(" ");
+      var kmInputs = document.querySelectorAll("[data-km]");
+      kmInputs.forEach(function (el, i) { el.value = km[i] != null ? km[i] : ""; });
+    } catch (e) { /* dữ liệu hỏng thì bỏ qua */ }
+    history.replaceState(null, "", location.pathname + location.search);  // xoá hash
+  }
   // ---- Khởi tạo ----
-  restore();
+   restore();
+  importFromHash();
   ["#cc", "#btvn", "#mtText", "#tryFinal"].forEach(function (s) { $(s).addEventListener("input", update); });
   document.querySelectorAll("[data-km]").forEach(function (el) { el.addEventListener("input", update); });
   update();
+    // ---- Hướng dẫn extension: hiện địa chỉ cổng + nút sao chép ----
+  var originEl = $("#jpOrigin"), copyBtn = $("#jpCopy");
+  if (originEl) originEl.textContent = location.origin;
+  if (copyBtn) copyBtn.addEventListener("click", function () {
+    var done = function (t) { copyBtn.textContent = t; setTimeout(function () { copyBtn.textContent = "Sao chép"; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(location.origin).then(function () { done("Đã chép"); }, function () { done("Chép thủ công"); });
+    else done("Chép thủ công");
+  });
 })();

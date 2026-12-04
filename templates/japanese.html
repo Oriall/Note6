@@ -27,7 +27,43 @@
   <div class="grid-2">
     <!-- ================= NHẬP ĐIỂM ================= -->
     <div class="col">
+            <section class="card jp-guide">
+        <details>
+          <summary class="jp-guide__sum">
+            <span class="card__title"><span class="material-symbols-outlined icon-18 c-accent-soft">bolt</span>Không muốn nhập tay? Lấy điểm tự động từ Schooler</span>
+            <span class="bay-state">EXTENSION · EDGE / CHROME / CỐC CỐC</span>
+          </summary>
 
+          <div class="jp-guide__body">
+            <p class="jp-note">Extension đọc điểm mini test và Kamatsu trên Schooler rồi điền sẵn vào trang này. Dữ liệu chỉ đi từ trình duyệt của bạn sang trang này, không gửi lên máy chủ nào khác. Chỉ dùng được trên máy tính.</p>
+
+            <ol class="jp-steps">
+              <li>
+                <b>Tải extension</b> và giải nén ra một thư mục cố định (đừng xoá thư mục này sau khi cài).
+                <a class="jp-dl" href="{{ url_for('static', filename='downloads/ite6-schooler-extension.zip') }}" download>
+                  <span class="material-symbols-outlined icon-18">download</span>Tải ite6-schooler-extension.zip
+                </a>
+              </li>
+              <li>
+                Mở trang quản lý tiện ích: gõ <code>edge://extensions</code> (Edge),
+                <code>chrome://extensions</code> (Chrome) hoặc <code>coccoc://extensions</code> (Cốc Cốc) vào thanh địa chỉ.
+              </li>
+              <li>Bật <b>Developer mode</b> (Chế độ nhà phát triển), bấm <b>Load unpacked</b> (Tải tiện ích đã giải nén) rồi chọn thư mục vừa giải nén, thư mục có file <code>manifest.json</code>.</li>
+              <li>
+                Mở trang bảng điểm trên Schooler, bấm F5 rồi cuộn để bảng hiện đủ, sau đó bấm nút xanh
+                <b>"Gửi điểm sang IT-E6"</b> ở góc phải dưới.
+              </li>
+              <li>
+                Lần đầu extension hỏi địa chỉ cổng, hãy nhập:
+                <span class="jp-origin"><code id="jpOrigin">…</code><button type="button" class="jp-copy" id="jpCopy">Sao chép</button></span>
+              </li>
+              <li>Trang này mở ra với mini test và Kamatsu đã được điền sẵn. Bạn chỉ cần nhập thêm chuyên cần và BTVN.</li>
+            </ol>
+
+            <p class="jp-note">Gặp lỗi? Nút không hiện thì kiểm tra extension đã bật chưa rồi F5 lại Schooler. Báo "không thấy điểm" thì cuộn hết bảng rồi bấm lại. Đổi địa chỉ cổng bằng cách chuột phải vào nút xanh.</p>
+          </div>
+        </details>
+      </section>
       <section class="card">
         <div class="card__head">
           <div class="card__title"><span class="material-symbols-outlined icon-18 c-accent-soft">fact_check</span>Chuyên cần &amp; bài tập về nhà</div>

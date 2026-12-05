@@ -98,7 +98,7 @@
   {% if exams %}
   <section class="vt-grid">
     {% for e in exams %}
-    <div class="vt-card" role="link" tabindex="0"
+    <div class="vt-card {{ 'is-pinned' if e.pinned }}" role="link" tabindex="0"
          data-href="{{ url_for('file_download' if e.ext == '.zip' else 'file_preview', file_id=e.file_id) }}"
          data-zip="{{ 1 if e.ext == '.zip' else 0 }}">
       <div class="vt-card__body">
@@ -115,6 +115,11 @@
           <span><span class="material-symbols-outlined icon-16">schedule</span>{{ e.duration_min }} phút</span>
         </div>
         <div class="vt-card__actions">
+          <button type="button" class="vt-icon-btn vt-pin {{ 'is-pinned' if e.pinned }}"
+                  data-pin="{{ e.id }}" aria-pressed="{{ 'true' if e.pinned else 'false' }}"
+                  title="{{ 'Bỏ ghim' if e.pinned else 'Ghim đề này' }}" aria-label="Ghim đề này">
+            <span class="material-symbols-outlined icon-18">push_pin</span>
+          </button>
           <a class="vt-icon-btn" href="{{ url_for('file_download', file_id=e.file_id) }}"
              title="Tải tệp xuống" aria-label="Tải tệp xuống">
             <span class="material-symbols-outlined icon-18">download</span>
@@ -209,6 +214,29 @@
       e.preventDefault();
       openCard(card);
     }
+  });
+
+  // ---- Ghim / bỏ ghim đề ----
+  var CSRF = "{{ csrf_token() }}";
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-pin]");
+    if (!btn || btn.disabled) return;
+    e.preventDefault();
+    btn.disabled = true;
+    fetch("/api/exams/" + btn.dataset.pin + "/pin", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRF-Token": CSRF }
+    })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (!data.ok) throw new Error(data.error || "Lỗi");
+        liveSearch();   // tải lại lưới để đề đã ghim lên đầu
+      })
+      .catch(function (err) {
+        console.error(err);
+        btn.disabled = false;
+      });
   });
 
   // ---- Tìm kiếm ngay khi gõ ----

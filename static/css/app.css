@@ -378,3 +378,14 @@ a.vt-page:hover { background: var(--vt-mid); color: var(--vt-text); }
 .ad-check-col { width: 36px; padding-right: 0 !important; }
 .ad-check-col input { width: 16px; height: 16px; accent-color: var(--vt-amber); cursor: pointer; }
 .ad-act .vt-icon-btn--ok:hover { background: rgba(245,158,11,.2); color: var(--vt-tertiary); }
+/* ============ GHIM ĐỀ ============ */
+.vt-pin .material-symbols-outlined { transition: transform .2s, color .15s; }
+.vt-pin:hover .material-symbols-outlined { transform: rotate(-20deg); }
+.vt-pin.is-pinned { color: var(--vt-primary); }
+.vt-pin.is-pinned .material-symbols-outlined {
+  font-variation-settings: "FILL" 1;
+  transform: rotate(-35deg);
+}
+.vt-card.is-pinned { box-shadow: inset 0 0 0 1px rgba(255, 193, 116, .45), 0 2px 8px rgba(0,0,0,.2); }
+.vt-card.is-pinned .vt-card__id::before { content: "★ "; color: var(--vt-tertiary); }
+button.vt-icon-btn { border: 0; background: none; padding: 0; cursor: pointer; }

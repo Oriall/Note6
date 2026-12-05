@@ -133,114 +133,224 @@
         </section>
 
         <!-- CỘT PHẢI: FORM ĐĂNG NHẬP -->
-        <section class="panel split__right">
+        <!-- CỘT PHẢI: ĐĂNG NHẬP / ĐĂNG KÝ -->
+        {% set tab = tab or 'login' %}
+        {% set values = values or {} %}
+        {% set errors = errors or {} %}
+        {% set flashed = get_flashed_messages(with_categories=true) %}
+        <section class="panel split__right" id="authPanel"
+                 data-login-url="{{ url_for('login', next=request.args.get('next')) }}"
+                 data-register-url="{{ url_for('register') }}">
           <div class="panel__topline"></div>
 
           <div class="form-head">
             <div>
-              <h2>ĐĂNG NHẬP SINH VIÊN IT-E6</h2>
-              <span class="form-head__sub">HUST INTERNAL AUTHENTICATION // SoICT_NET</span>
+              <h2 id="formTitle" data-login="ĐĂNG NHẬP SINH VIÊN IT-E6" data-register="ĐĂNG KÝ TÀI KHOẢN IT-E6">{{ 'ĐĂNG KÝ TÀI KHOẢN IT-E6' if tab == 'register' else 'ĐĂNG NHẬP SINH VIÊN IT-E6' }}</h2>
+              <span class="form-head__sub" id="formSub" data-login="HUST INTERNAL AUTHENTICATION // SoICT_NET" data-register="YÊU CẦU SẼ ĐƯỢC BAN CÁN SỰ DUYỆT">{{ 'YÊU CẦU SẼ ĐƯỢC BAN CÁN SỰ DUYỆT' if tab == 'register' else 'HUST INTERNAL AUTHENTICATION // SoICT_NET' }}</span>
             </div>
-            <div class="form-head__icon"><span class="material-symbols-outlined icon-20 icon-fill">school</span></div>
+            <div class="form-head__icon"><span class="material-symbols-outlined icon-20 icon-fill" id="formIcon" data-login="school" data-register="person_add">{{ 'person_add' if tab == 'register' else 'school' }}</span></div>
           </div>
 
           <div class="tabs" role="tablist">
-            <button class="tab is-active" type="button" role="tab" aria-selected="true">
+            <button class="tab {{ 'is-active' if tab == 'login' }}" type="button" role="tab" data-tab="login"
+                    aria-selected="{{ 'true' if tab == 'login' else 'false' }}">
               <span class="material-symbols-outlined icon-16">badge</span> TÀI KHOẢN SINH VIÊN HUST
             </button>
-            <button class="tab" type="button" role="tab" aria-selected="false" disabled title="Chưa được kích hoạt">
-              <span class="material-symbols-outlined icon-16">key</span> MÃ TOKEN IT-E6
+            <button class="tab {{ 'is-active' if tab == 'register' }}" type="button" role="tab" data-tab="register"
+                    aria-selected="{{ 'true' if tab == 'register' else 'false' }}">
+              <span class="material-symbols-outlined icon-16">person_add</span> ĐĂNG KÝ
             </button>
           </div>
 
-          <form class="form" id="loginForm" method="POST"
-                action="{{ url_for('login', next=request.args.get('next')) }}" novalidate>
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <!-- ===== ĐĂNG NHẬP ===== -->
+          <div id="paneLogin" style="display: {{ 'contents' if tab == 'login' else 'none' }}">
+            <form class="form" id="loginForm" method="POST"
+                  action="{{ url_for('login', next=request.args.get('next')) }}" novalidate>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-            <!-- Thông báo lỗi / thông tin từ Flask (flash) -->
-            {% with messages = get_flashed_messages(with_categories=true) %}
-              {% for category, message in messages %}
-                <div class="alert {{ 'alert--error' if category == 'error' else 'alert--info' }}" role="alert">
-                  <span class="material-symbols-outlined">{{ 'error' if category == 'error' else 'info' }}</span>
-                  <span>{{ message }}</span>
+              {% if tab == 'login' %}
+                {% for category, message in flashed %}
+                  <div class="alert {{ 'alert--error' if category == 'error' else 'alert--info' }}" role="alert">
+                    <span class="material-symbols-outlined">{{ 'error' if category == 'error' else 'info' }}</span>
+                    <span>{{ message }}</span>
+                  </div>
+                {% endfor %}
+              {% endif %}
+
+              <div class="field">
+                <div class="field__top">
+                  <label class="field__label" for="staffId">MSSV HOẶC EMAIL BÁCH KHOA</label>
+                  <span class="field__hint hide-sm">ĐỊNH DẠNG: 2023XXXX HOẶC @SIS.HUST.EDU.VN</span>
                 </div>
-              {% endfor %}
-            {% endwith %}
+                <div class="field__control">
+                  <span class="material-symbols-outlined field__icon">badge</span>
+                  <input class="field__input field__input--tagged" id="staffId" name="identifier" type="text"
+                         value="{{ identifier }}" autocomplete="username" autocapitalize="none" spellcheck="false"
+                         placeholder="VD: 2023xxxx hoặc ten.ho23xxxx@sis.hust.edu.vn" required {{ 'autofocus' if tab == 'login' }}>
+                  <span class="field__tag">XÁC MINH SINH VIÊN</span>
+                </div>
+              </div>
 
-            <div class="field">
-              <div class="field__top">
-                <label class="field__label" for="staffId">MSSV HOẶC EMAIL BÁCH KHOA</label>
-                <span class="field__hint hide-sm">ĐỊNH DẠNG: 2023XXXX HOẶC @SIS.HUST.EDU.VN</span>
+              <div class="field">
+                <div class="field__top">
+                  <label class="field__label" for="password">MẬT KHẨU CỔNG NỘI BỘ</label>
+                  <span class="caps-alert" id="capsAlert">
+                    <span class="material-symbols-outlined icon-14">keyboard_capslock</span> CAPS LOCK BẬT
+                  </span>
+                </div>
+                <div class="field__control">
+                  <span class="material-symbols-outlined field__icon">lock</span>
+                  <input class="field__input field__input--pw" id="password" name="password" type="password"
+                         autocomplete="current-password" placeholder="Nhập mật khẩu truy cập kho đề IT-E6..." required>
+                  <button class="field__toggle" id="togglePwd" type="button" title="Hiện mật khẩu" aria-label="Hiện mật khẩu">
+                    <span class="material-symbols-outlined icon-20" id="pwdEyeIcon">visibility</span>
+                  </button>
+                </div>
               </div>
-              <div class="field__control">
-                <span class="material-symbols-outlined field__icon">badge</span>
-                <input class="field__input field__input--tagged" id="staffId" name="identifier" type="text"
-                       value="{{ identifier }}" autocomplete="username" autocapitalize="none" spellcheck="false"
-                       placeholder="VD: 2023xxxx hoặc ten.ho23xxxx@sis.hust.edu.vn" required autofocus>
-                <span class="field__tag">XÁC MINH SINH VIÊN</span>
-              </div>
-            </div>
 
-            <div class="field">
-              <div class="field__top">
-                <label class="field__label" for="password">MẬT KHẨU CỔNG NỘI BỘ</label>
-                <span class="caps-alert" id="capsAlert">
-                  <span class="material-symbols-outlined icon-14">keyboard_capslock</span> CAPS LOCK BẬT
-                </span>
+              <div class="options">
+                <label class="check">
+                  <input type="checkbox" id="sessionKeep" name="remember" checked>
+                  <span>Ghi nhớ phiên đăng nhập (30 Ngày)</span>
+                </label>
+                <a class="link" href="#">Quên mật khẩu / Xin cấp lại mã PIN?</a>
               </div>
-              <div class="field__control">
-                <span class="material-symbols-outlined field__icon">lock</span>
-                <input class="field__input field__input--pw" id="password" name="password" type="password"
-                       autocomplete="current-password" placeholder="Nhập mật khẩu truy cập kho đề IT-E6..." required>
-                <button class="field__toggle" id="togglePwd" type="button" title="Hiện mật khẩu" aria-label="Hiện mật khẩu">
-                  <span class="material-symbols-outlined icon-20" id="pwdEyeIcon">visibility</span>
+
+              <button class="btn-primary" id="submitBtn" type="submit">
+                <span class="material-symbols-outlined icon-20 icon-fill">lock_open</span>
+                <span>XÁC THỰC &amp; VÀO KHO ĐỀ IT-E6</span>
+                <span class="material-symbols-outlined icon-20 arrow">arrow_forward</span>
+              </button>
+
+              <p class="register-hint">
+                Chưa có tài khoản? <a class="link" href="{{ url_for('register') }}" data-tab-link="register">ĐĂNG KÝ NGAY</a>
+                <span class="muted">(cần Ban cán sự duyệt)</span>
+              </p>
+
+              <div class="info-strip">
+                <div class="info-strip__icon"><span class="material-symbols-outlined icon-14">verified</span></div>
+                <span class="txt"><b>Xác thực sinh viên IT-E6:</b> Hỗ trợ đồng bộ SSO qua Microsoft 365 HUST hoặc xác thực mã nhóm học tập.</span>
+              </div>
+
+              <div class="divider">
+                <i></i><span>HOẶC ĐĂNG NHẬP LIÊN KẾT HUST</span><i></i>
+              </div>
+
+              <div class="alt-auth">
+                <button class="btn-alt" type="button" disabled title="Chưa được kích hoạt">
+                  <span class="material-symbols-outlined icon-18 c-accent-soft">corporate_fare</span>
+                  <span>Đăng nhập qua Office 365 HUST</span>
+                </button>
+                <button class="btn-alt" type="button" disabled title="Chưa được kích hoạt">
+                  <span class="material-symbols-outlined icon-18" style="color:var(--warn)">pin</span>
+                  <span>Mã PIN Nhóm Học Tập</span>
                 </button>
               </div>
+            </form>
+
+            <div class="status-box" id="authStatusBox" role="status">
+              <div class="spinner"></div>
+              <span class="txt">Đang xác thực thông tin đăng nhập...</span>
             </div>
+          </div>
 
-            <div class="options">
-              <label class="check">
-                <input type="checkbox" id="sessionKeep" name="remember" checked>
-                <span>Ghi nhớ phiên đăng nhập (30 Ngày)</span>
-              </label>
-              <a class="link" href="#">Quên mật khẩu / Xin cấp lại mã PIN?</a>
-            </div>
+          <!-- ===== ĐĂNG KÝ ===== -->
+          <div id="paneRegister" style="display: {{ 'contents' if tab == 'register' else 'none' }}">
+            <form class="form" id="registerForm" method="POST" action="{{ url_for('register') }}" novalidate>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <!-- honeypot: người dùng thật không thấy -->
+              <input type="text" name="website" tabindex="-1" autocomplete="off"
+                     style="position:absolute; left:-9999px; opacity:0;" aria-hidden="true">
 
-            <button class="btn-primary" id="submitBtn" type="submit">
-              <span class="material-symbols-outlined icon-20 icon-fill">lock_open</span>
-              <span>XÁC THỰC &amp; VÀO KHO ĐỀ IT-E6</span>
-              <span class="material-symbols-outlined icon-20 arrow">arrow_forward</span>
-            </button>
+              {% if tab == 'register' %}
+                {% for category, message in flashed %}
+                  <div class="alert {{ 'alert--error' if category == 'error' else 'alert--info' }}" role="alert">
+                    <span class="material-symbols-outlined">{{ 'error' if category == 'error' else 'info' }}</span>
+                    <span>{{ message }}</span>
+                  </div>
+                {% endfor %}
+              {% endif %}
 
-            <p class="register-hint">
-              Chưa có tài khoản? <a class="link" href="{{ url_for('register') }}">ĐĂNG KÝ NGAY</a>
-              <span class="muted">(cần Ban cán sự duyệt)</span>
-            </p>
+              <div class="field">
+                <div class="field__top"><label class="field__label" for="regMssv">MÃ SỐ SINH VIÊN</label></div>
+                <div class="field__control">
+                  <span class="material-symbols-outlined field__icon">badge</span>
+                  <input class="field__input" id="regMssv" name="mssv" type="text" inputmode="numeric"
+                         value="{{ values.mssv }}" placeholder="VD: 20235678" autocomplete="username" required {{ 'autofocus' if tab == 'register' }}>
+                </div>
+                {% if errors.mssv %}<span class="field-error">{{ errors.mssv }}</span>{% endif %}
+              </div>
 
-            <div class="info-strip">
-              <div class="info-strip__icon"><span class="material-symbols-outlined icon-14">verified</span></div>
-              <span class="txt"><b>Xác thực sinh viên IT-E6:</b> Hỗ trợ đồng bộ SSO qua Microsoft 365 HUST hoặc xác thực mã nhóm học tập.</span>
-            </div>
+              <div class="field">
+                <div class="field__top"><label class="field__label" for="regName">HỌ VÀ TÊN</label></div>
+                <div class="field__control">
+                  <span class="material-symbols-outlined field__icon">person</span>
+                  <input class="field__input" id="regName" name="full_name" type="text"
+                         value="{{ values.full_name }}" placeholder="Nguyễn Văn A" autocomplete="name" required>
+                </div>
+                {% if errors.full_name %}<span class="field-error">{{ errors.full_name }}</span>{% endif %}
+              </div>
 
-            <div class="divider">
-              <i></i><span>HOẶC ĐĂNG NHẬP LIÊN KẾT HUST</span><i></i>
-            </div>
+              <div class="field">
+                <div class="field__top">
+                  <label class="field__label" for="regEmail">EMAIL (KHÔNG BẮT BUỘC)</label>
+                  <span class="field__hint hide-sm">BỎ TRỐNG = MSSV@SIS.HUST.EDU.VN</span>
+                </div>
+                <div class="field__control">
+                  <span class="material-symbols-outlined field__icon">mail</span>
+                  <input class="field__input" id="regEmail" name="email" type="email"
+                         value="{{ values.email }}" autocapitalize="none" spellcheck="false" autocomplete="email">
+                </div>
+                {% if errors.email %}<span class="field-error">{{ errors.email }}</span>{% endif %}
+              </div>
 
-            <div class="alt-auth">
-              <button class="btn-alt" type="button" disabled title="Chưa được kích hoạt">
-                <span class="material-symbols-outlined icon-18 c-accent-soft">corporate_fare</span>
-                <span>Đăng nhập qua Office 365 HUST</span>
+              <div class="field">
+                <div class="field__top">
+                  <label class="field__label" for="regPassword">MẬT KHẨU (8–128 KÝ TỰ)</label>
+                  <span class="caps-alert" id="regCapsAlert">
+                    <span class="material-symbols-outlined icon-14">keyboard_capslock</span> CAPS LOCK BẬT
+                  </span>
+                </div>
+                <div class="field__control">
+                  <span class="material-symbols-outlined field__icon">lock</span>
+                  <input class="field__input field__input--pw" id="regPassword" name="password" type="password"
+                         autocomplete="new-password" required>
+                  <button class="field__toggle" id="regTogglePwd" type="button" title="Hiện mật khẩu" aria-label="Hiện mật khẩu">
+                    <span class="material-symbols-outlined icon-20" id="regPwdEyeIcon">visibility</span>
+                  </button>
+                </div>
+                {% if errors.password %}<span class="field-error">{{ errors.password }}</span>{% endif %}
+              </div>
+
+              <div class="field">
+                <div class="field__top"><label class="field__label" for="regConfirm">NHẬP LẠI MẬT KHẨU</label></div>
+                <div class="field__control">
+                  <span class="material-symbols-outlined field__icon">lock_reset</span>
+                  <input class="field__input field__input--pw" id="regConfirm" name="confirm" type="password"
+                         autocomplete="new-password" required>
+                </div>
+                {% if errors.confirm %}<span class="field-error">{{ errors.confirm }}</span>{% endif %}
+              </div>
+
+              <div class="info-strip">
+                <div class="info-strip__icon"><span class="material-symbols-outlined icon-14">hourglass_top</span></div>
+                <span class="txt"><b>Lưu ý:</b> Sau khi đăng ký, bạn chưa đăng nhập được ngay. Tài khoản chỉ hoạt động khi Ban cán sự IT-E6 duyệt.</span>
+              </div>
+
+              <button class="btn-primary" id="regSubmitBtn" type="submit">
+                <span class="material-symbols-outlined icon-20 icon-fill">how_to_reg</span>
+                <span>GỬI YÊU CẦU ĐĂNG KÝ</span>
               </button>
-              <button class="btn-alt" type="button" disabled title="Chưa được kích hoạt">
-                <span class="material-symbols-outlined icon-18" style="color:var(--warn)">pin</span>
-                <span>Mã PIN Nhóm Học Tập</span>
-              </button>
-            </div>
-          </form>
 
-          <div class="status-box" id="authStatusBox" role="status">
-            <div class="spinner"></div>
-            <span class="txt">Đang xác thực thông tin đăng nhập...</span>
+              <p class="register-hint">
+                Đã có tài khoản? <a class="link" href="{{ url_for('login') }}" data-tab-link="login">ĐĂNG NHẬP</a>
+              </p>
+            </form>
+
+            <div class="status-box" id="regStatusBox" role="status">
+              <div class="spinner"></div>
+              <span class="txt">Đang gửi yêu cầu đăng ký...</span>
+            </div>
           </div>
         </section>
       </div>

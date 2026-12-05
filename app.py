@@ -230,6 +230,13 @@ CREATE TABLE IF NOT EXISTS Exam (
     file_id       INTEGER UNIQUE NOT NULL,
     created_at    TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS ExamPin (
+    user_id    INTEGER NOT NULL,
+    exam_id    INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, exam_id)
+);
 """
 
 
@@ -531,7 +538,8 @@ def register():
         if errors:
             flash("Vui lòng kiểm tra lại các trường được đánh dấu.", "error")
 
-    return render_template("register.html", values=values, errors=errors)
+    return render_template("login.html", tab="register", identifier="",
+                           values=values, errors=errors)
 
 
 # ----------------------------------------------------------------------------
@@ -608,10 +616,13 @@ def dashboard():
     exams = db.execute(
         f"""SELECT e.id, e.vault_id, e.title, e.cohort, e.status, e.num_questions,
                e.duration_min, e.created_at, s.name AS subject_name, s.color AS subject_color,
-                   src.name AS source_name, f.id AS file_id, f.ext
-            {from_sql} WHERE {where_sql}
-            ORDER BY e.id DESC LIMIT ? OFFSET ?""",
-        args + [DASH_PER_PAGE, offset],
+                   src.name AS source_name, f.id AS file_id, f.ext,
+                   (p.exam_id IS NOT NULL) AS pinned
+            {from_sql}
+            LEFT JOIN ExamPin p ON p.exam_id = e.id AND p.user_id = ?
+            WHERE {where_sql}
+            ORDER BY pinned DESC, e.id DESC LIMIT ? OFFSET ?""",
+        [current_user.id] + args + [DASH_PER_PAGE, offset],
     ).fetchall()
 
     # ---- So lieu tong quan (khong phu thuoc bo loc) ----
@@ -1067,6 +1078,23 @@ def api_create_exam():
     flash(f"Đã đưa đề thi {vault_id} vào kho chung IT-E6. Cả lớp đều xem được.", "info")
     return jsonify({"ok": True, "vault_id": vault_id, "redirect": url_for("dashboard")}), 201
 
+
+@app.route("/api/exams/<int:exam_id>/pin", methods=["POST"])
+@login_required
+def api_toggle_pin(exam_id):
+    verify_csrf()
+    db = get_db()
+    if not db.execute("SELECT 1 FROM Exam WHERE id = ?", (exam_id,)).fetchone():
+        return jerr("Không tìm thấy đề thi.", 404)
+    cur = db.execute("DELETE FROM ExamPin WHERE user_id = ? AND exam_id = ?",
+                     (current_user.id, exam_id))
+    pinned = cur.rowcount == 0
+    if pinned:
+        db.execute("INSERT INTO ExamPin (user_id, exam_id, created_at) VALUES (?,?,?)",
+                   (current_user.id, exam_id, now_vn()))
+    db.commit()
+    return jsonify({"ok": True, "pinned": pinned})
+
 # ----------------------------------------------------------------------------
 # QUAN TRI (admin)
 # ----------------------------------------------------------------------------
@@ -1498,6 +1526,7 @@ def api_admin_exam_delete(exam_id):
     remove_file_assets(row["file_id"], row["stored_name"], row["drive_file_id"])
     db.execute("DELETE FROM Exam WHERE id = ?", (exam_id,))
     db.execute("DELETE FROM ExamFile WHERE id = ?", (row["file_id"],))
+    db.execute("DELETE FROM ExamPin WHERE exam_id = ?", (exam_id,))
     db.commit()
     flash(f"Đã xóa đề thi {row['vault_id']} và tệp đính kèm.", "info")
     return jsonify({"ok": True})

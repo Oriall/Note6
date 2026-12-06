@@ -237,6 +237,13 @@ CREATE TABLE IF NOT EXISTS ExamPin (
     created_at TEXT NOT NULL,
     PRIMARY KEY (user_id, exam_id)
 );
+
+CREATE TABLE IF NOT EXISTS UserTheme (
+    user_id    INTEGER PRIMARY KEY,
+    accent     TEXT NOT NULL,
+    bg         TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -1096,6 +1103,129 @@ def api_toggle_pin(exam_id):
     return jsonify({"ok": True, "pinned": pinned})
 
 # ----------------------------------------------------------------------------
+# GIAO DIEN (theme ca nhan)
+# ----------------------------------------------------------------------------
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+THEME_DEFAULT = {"accent": "#FFB800", "bg": "#131317"}
+THEME_PRESETS = [
+    {"id": "amber",   "name": "AMBER (MẶC ĐỊNH)", "accent": "#FFB800", "bg": "#131317"},
+    {"id": "ocean",   "name": "ĐẠI DƯƠNG",        "accent": "#38bdf8", "bg": "#0f1720"},
+    {"id": "violet",  "name": "TÍM",              "accent": "#a78bfa", "bg": "#15131f"},
+    {"id": "emerald", "name": "LỤC BẢO",          "accent": "#34d399", "bg": "#0f1a16"},
+    {"id": "rose",    "name": "HỒNG",             "accent": "#fb7185", "bg": "#1a1214"},
+    {"id": "paper",   "name": "NỀN SÁNG",         "accent": "#d97706", "bg": "#f6f4ef"},
+]
+
+
+def _rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _hex(c):
+    return "#%02x%02x%02x" % tuple(max(0, min(255, round(v))) for v in c)
+
+
+def _mix(a, b, t):
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def _lum(c):
+    def ch(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (ch(v) for v in c)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def theme_vars(accent, bg):
+    """Tu 2 mau nguoi dung chon -> toan bo bien CSS. PHAI khop ham derive() trong settings.html."""
+    A, B = _rgb(accent), _rgb(bg)
+    W, K = (255, 255, 255), (0, 0, 0)
+    light = _lum(B) > 0.5
+    if light:
+        lowest, low, surf, high, highest = (_mix(B, W, .6), _mix(B, K, .03), _mix(B, K, .06),
+                                            _mix(B, K, .10), _mix(B, K, .15))
+        text, soft, lite = (27, 27, 31), _mix(A, K, .2), _mix(A, K, .4)
+    else:
+        lowest, low, surf, high, highest = (_mix(B, K, .25), _mix(B, W, .04), _mix(B, W, .07),
+                                            _mix(B, W, .12), _mix(B, W, .17))
+        text, soft, lite = (228, 225, 231), _mix(A, W, .3), _mix(A, W, .6)
+    on_accent = _hex(_mix(A, K, .85)) if _lum(A) > .35 else "#ffffff"
+    outvar = _mix(text, B, .75)
+
+    def rgb(c):
+        return ", ".join(str(round(x)) for x in c)
+
+    return {
+        "--accent": accent, "--accent-rgb": rgb(A), "--accent-soft": _hex(soft),
+        "--accent-light": _hex(lite), "--accent-dark": on_accent,
+        "--bg": bg, "--bg-rgb": rgb(B),
+        "--surface-lowest": _hex(lowest), "--lowest-rgb": rgb(lowest),
+        "--surface-low": _hex(low), "--surface": _hex(surf), "--surface-rgb": rgb(surf),
+        "--surface-high": _hex(high), "--surface-highest": _hex(highest), "--highest-rgb": rgb(highest),
+        "--text": _hex(text), "--text-muted": _hex(_mix(text, B, .25)),
+        "--outline": _hex(_mix(text, B, .45)),
+        "--outline-variant": _hex(outvar), "--outvar-rgb": rgb(outvar),
+        "--danger-text": "#b3261e" if light else "#ffb5a0",
+        "--danger-light": "#8c1d12" if light else "#ffdbd1",
+        "--error": "#b3261e" if light else "#ffb4ab",
+    }
+
+
+def get_user_theme(user_id):
+    return get_db().execute(
+        "SELECT accent, bg FROM UserTheme WHERE user_id = ?", (user_id,)).fetchone()
+
+
+@app.context_processor
+def inject_theme():
+    if not current_user.is_authenticated:
+        return {}
+    row = get_user_theme(current_user.id)
+    return {"theme_css": theme_vars(row["accent"], row["bg"])} if row else {}
+
+
+@app.route("/giao-dien")
+@login_required
+def theme_settings():
+    row = get_user_theme(current_user.id)
+    current = {"accent": row["accent"], "bg": row["bg"]} if row else dict(THEME_DEFAULT)
+    return render_template("settings.html", presets=THEME_PRESETS,
+                           current=current, default=THEME_DEFAULT)
+
+
+@app.route("/api/theme", methods=["POST"])
+@login_required
+def api_theme_save():
+    verify_csrf()
+    data = request.get_json(silent=True) or {}
+    accent = str(data.get("accent", "")).strip().lower()
+    bg = str(data.get("bg", "")).strip().lower()
+    if not HEX_RE.match(accent) or not HEX_RE.match(bg):
+        return jerr("Mã màu không hợp lệ (cần dạng #RRGGBB).", 422)
+    db = get_db()
+    db.execute(
+        """INSERT INTO UserTheme (user_id, accent, bg, updated_at) VALUES (?,?,?,?)
+           ON CONFLICT(user_id) DO UPDATE SET accent = excluded.accent, bg = excluded.bg,
+                                              updated_at = excluded.updated_at""",
+        (current_user.id, accent, bg, now_vn()))
+    db.commit()
+    flash("Đã lưu giao diện của bạn.", "info")
+    return jsonify({"ok": True})
+
+
+@app.route("/api/theme", methods=["DELETE"])
+@login_required
+def api_theme_reset():
+    verify_csrf()
+    db = get_db()
+    db.execute("DELETE FROM UserTheme WHERE user_id = ?", (current_user.id,))
+    db.commit()
+    flash("Đã khôi phục giao diện mặc định.", "info")
+    return jsonify({"ok": True})
+
+
+# ----------------------------------------------------------------------------
 # QUAN TRI (admin)
 # ----------------------------------------------------------------------------
 ADMIN_PER_PAGE = 15
@@ -1321,6 +1451,7 @@ def api_admin_user_delete(user_id):
                         (user_id,)).fetchall():
         remove_file_assets(f["id"], f["stored_name"], f["drive_file_id"])
     db.execute("DELETE FROM ExamFile WHERE uploader_id = ?", (user_id,))
+    db.execute("DELETE FROM UserTheme WHERE user_id = ?", (user_id,))
     db.execute('DELETE FROM "User" WHERE id = ?', (user_id,))
     db.commit()
     flash(f"Đã xóa tài khoản {row['email']}.", "info")

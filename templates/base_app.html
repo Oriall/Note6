@@ -16,6 +16,9 @@
     href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% if theme_css %}
+  <style>:root { {% for k, v in theme_css.items() %}{{ k }}: {{ v }};{% endfor %} }</style>
+  {% endif %}
 </head>
 
 <body class="app">
@@ -43,6 +46,9 @@
         </a>
         <a class="nav__item {{ 'is-active' if request.endpoint == 'japanese_grade' }}" href="{{ url_for('japanese_grade') }}">
           <span class="material-symbols-outlined icon-20">calculate</span><span>Tính điểm môn Nhật</span>
+        </a>
+        <a class="nav__item {{ 'is-active' if request.endpoint == 'theme_settings' }}" href="{{ url_for('theme_settings') }}">
+          <span class="material-symbols-outlined icon-20">palette</span><span>Giao diện</span>
         </a>
         {% if current_user.is_admin %}
         <a class="nav__item {{ 'is-active' if request.endpoint == 'admin' }}" href="{{ url_for('admin') }}">
